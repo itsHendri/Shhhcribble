@@ -26,6 +26,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Macs and your iPhone. Turning it on shows exactly what then leaves the Mac.
   Audio and settings never sync.
 
+- **Notes from the pocket recorder.** Point Shhhcribble at your own mailbox in
+  Settings, Recorder, and it fetches what the recorder left there,
+  transcribes it on this Mac and files it. A note that starts with
+  "Reminder" or "To do" becomes a task; one that starts with "Meeting" waits
+  for your yes. The audio is kept 30 days on this Mac, or not at all.
+
 ### Changed
 - Housekeeping, nothing you will see: the project file no longer carries a
   second, stale version number, and the build server is pinned to a named

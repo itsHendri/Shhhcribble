@@ -18,9 +18,9 @@ final class StudioShellTests: XCTestCase {
                        + "update that first if this is a deliberate change.")
     }
 
-    func testSettingsHoldsTheSixLockedPagesInOrder() {
+    func testSettingsHoldsTheSevenLockedPagesInOrder() {
         XCTAssertEqual(TranscriptionsView.SettingsPage.allCases,
-                       [.preferences, .styles, .dictionary, .backup, .sync, .feedback],
+                       [.preferences, .styles, .dictionary, .backup, .sync, .recorder, .feedback],
                        "Styles, Dictionary and Feedback were demoted into Settings on purpose; "
                        + "Backup joined them on 2026-11-19.")
     }
@@ -47,7 +47,7 @@ final class StudioShellTests: XCTestCase {
         XCTAssertEqual(TranscriptionsView.RailSection.allCases.map(\.id),
                        ["dictations", "notes", "settings"])
         XCTAssertEqual(TranscriptionsView.SettingsPage.allCases.map(\.id),
-                       ["preferences", "styles", "dictionary", "backup", "sync", "feedback"])
+                       ["preferences", "styles", "dictionary", "backup", "sync", "recorder", "feedback"])
     }
 
     /// Each source belongs to exactly one half of the app, and `isDocument` is

@@ -70,6 +70,24 @@ Shhhcribble/
 
 ## Load-bearing decisions (don't relitigate without reading why)
 
+### The recorder receiver (2026-11-19, on a branch, built against a stand-in mailbox)
+
+Step 7. The Mac is the first receiver for the pocket recorder (see the ecosystem doc). Core: [Recorder/Mailbox.swift](Core/Sources/ShhhcribbleCore/Recorder/Mailbox.swift) and [Recorder/RecorderReceiver.swift](Core/Sources/ShhhcribbleCore/Recorder/RecorderReceiver.swift). App: `App/RecorderInbox.swift`, `App/Keychain.swift`, `UI/RecorderSettingsView.swift`, and a recorder job in `FileTranscriber`. **On branch `shhhcribble/recorder-receiver`, which sits on top of the sync branch (both change the schema), not merged.**
+
+- **The order is the safety.** A recording is deleted from the mailbox only after its note is saved, and the first thing done with any recording is to check whether its note is already here. A crash, a sleep or a second receiver therefore repeats work or skips it; it never loses a note and never makes two. **There is deliberately no ledger of stages**: the note's own existence is the record that it arrived.
+- **The recording id is the note id.** A UUID is used as it is; any other id is turned into a UUID the same way on every device.
+- **Speech is routed, not dumped in Notes** (Hendri's ruling): `SpokenIntent` reads the first word. "Reminder" and "To do" make a task at once. "Meeting" makes a note with `eventState = .pending` that waits for a yes inside the app; nothing reaches the calendar before that. Anything else is an editable note with `origin = .recorder`.
+- **Undo is permanent, not a toast**: `makePlainNote` restores the full spoken words from `rawText`, because the user is usually away when a note arrives.
+- **A recording with no speech still ends as a note** ("Nothing was heard in this recording."), with its audio. Every press must end as a note.
+- **A download is checked (size, SHA-256) before anything is built on it**, and a broken WAV header is repaired from the file's own length (`WAVRepair`).
+- **Recorder jobs share `FileTranscriber`'s queue** for one reason: it is what already keeps a transcription from overlapping a dictation. They do nothing else a file job does: no library entry of their own, no clipboard, no sidecar, no banner, no jump to Notes. A look at the mailbox only starts while the app is idle. **Known rough edge:** a hotkey press during the fraction of a second a recorder note is transcribing gets the existing busy message. If the trial shows it bites, the fix is to let recording start and queue its transcription, which touches the dictation start path and needs the hardware test.
+- **Audio is kept 30 days on this Mac** (`Application Support/Shhhcribble/RecorderAudio/`), with a switch to keep none. Never synced, never in a backup or an export.
+- **The token is in the login Keychain**, sent only as a bearer header: never in a URL, a file, UserDefaults or a log. The mailbox address must be `https`.
+- **`MailboxClient` is a stand-in.** Its routes are this app's guess, shaped by the eleven requests left for the recorder session (`mac-track-a-needs-from-mailbox.md` in the sessions' shared notes). When the real contract exists, that one type changes and nothing else.
+- **Schema v17** adds `origin`, `originDetail`, `rawText`, `durationSec` and the four event columns to `notes`. They sync (they are in `SyncMapper`).
+- **Not built yet, waiting on the tasks design pick:** the screen for a pending meeting and its confirm, writing the confirmed event to the calendar (EventKit; it needs the calendar usage string and, under Hardened Runtime, the calendar entitlement, the same invisible-in-Debug trap as Apple Events), the "Make it a plain note" and Listen controls. Until the task screens exist, a recorder task shows on the Notes shelf as a note.
+- 21 tests against a fake mailbox, plus the keyword tests. **Never run against a real mailbox or a real recorder.**
+
 ### Sync: CKSyncEngine over the SQLite store, opt-in (2026-11-19, on a branch, NOT proven against iCloud)
 
 Step 6b. Code in [Core/Sources/ShhhcribbleCore/Sync/](Core/Sources/ShhhcribbleCore/Sync/): `SyncRecord.swift` (the pure model), `SyncStore.swift` (the store's side), `LibrarySync.swift` (CloudKit). The page is [UI/SyncSettingsView.swift](Shhhcribble/UI/SyncSettingsView.swift). **It lives on branch `shhhcribble/sync` and is not merged**, because the engine cannot run without a signed build that carries a provisioning profile (step 6a), and the profile needs Hendri's clicks in the Developer portal. Everything that can be proven without an account is: 21 tests, with real `CKRecord` objects.
@@ -901,6 +919,8 @@ Only required deadlock protection **if VP-for-BT is ever reintroduced** — VP t
 | `callBothSidesEnabled` | Bool | `false` | Also capture **system output audio** during a call capture, so the transcript carries the other side labelled "Me"/"Others". **Off by default** — it needs the Screen & System Audio Recording grant, and capturing what leaves the speakers is a bigger claim than recording your own mic. A missing/refused grant degrades to mic-only. See Both-sides call capture |
 | `syncEnabled` | Bool | `false` | (branch `shhhcribble/sync`) iCloud sync is on. Only ever set by the confirmation sheet in Settings, Sync |
 | `syncIncludesDictations` | Bool | `true` | (branch `shhhcribble/sync`) With sync on, dictations sync too. Off keeps them on the device they were spoken on |
+| `recorderMailboxURL` | String | — | (branch `shhhcribble/recorder-receiver`) The address of the user's own mailbox. Must be `https`. The token is **not** a pref: it is in the Keychain |
+| `recorderKeepAudio` | Bool | `true` | (same branch) Keep recorder audio 30 days on this Mac. Off deletes it once its note is saved |
 | `backupFolderPath` | String | — | The folder the daily library backup is written to. Unset means no backup, which the Backup page and a line under the two library panes both say. See Backup, export and import |
 | `backupLastSuccessAt` | Double | — | **State, not a setting.** Epoch seconds of the last verified backup; drives "is one due" (a day) and the stale warning (three days) |
 | `stickyPanelFrame` | String | — | **Window state, not a setting.** The sticky panel's frame (`NSStringFromRect`). Only its **origin** is read back as of 2026-08-28 — the size now comes from `stickyPanelMode`. Replaced the per-note `pinX/pinY/pinW/pinH` columns when stickies became tabs in one panel; those columns stay in the schema for rollback and are still read *once*, to place the panel where the user's last sticky sat |

@@ -19,6 +19,7 @@ struct TranscriptionsView: View {
     @ObservedObject var engine: TranscriptionEngine
     @ObservedObject var backup: LibraryBackup
     @ObservedObject var sync: LibrarySync
+    @ObservedObject var recorder: RecorderInbox
     var appDelegate: AppDelegate
     @ObservedObject var chrome: TranscriptionsChrome
     var onTranscribeFile: () -> Void
@@ -83,7 +84,7 @@ struct TranscriptionsView: View {
 
     /// Pages inside the Settings environment's subnav column.
     enum SettingsPage: String, CaseIterable, Identifiable {
-        case preferences, styles, dictionary, backup, sync, feedback
+        case preferences, styles, dictionary, backup, sync, recorder, feedback
         var id: String { rawValue }
         var label: String {
             switch self {
@@ -92,6 +93,7 @@ struct TranscriptionsView: View {
             case .dictionary:  return "Dictionary"
             case .backup:      return "Backup"
             case .sync:        return "Sync"
+            case .recorder:    return "Recorder"
             case .feedback:    return "Feedback"
             }
         }
@@ -102,6 +104,7 @@ struct TranscriptionsView: View {
             case .dictionary:  return "character.book.closed"
             case .backup:      return "externaldrive"
             case .sync:        return "icloud"
+            case .recorder:    return "recordingtape"
             case .feedback:    return "exclamationmark.bubble"
             }
         }
@@ -303,6 +306,8 @@ struct TranscriptionsView: View {
                 BackupSettingsView(backup: backup)
             case .sync:
                 SyncSettingsView(sync: sync)
+            case .recorder:
+                RecorderSettingsView(inbox: recorder)
             case .feedback:
                 FeedbackView(draft: feedbackDraft)
             }

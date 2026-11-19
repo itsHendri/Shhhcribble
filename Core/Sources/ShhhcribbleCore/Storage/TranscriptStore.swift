@@ -206,6 +206,24 @@ public struct Note: Identifiable, Equatable {
     /// never syncs. Cleared whenever `dueAt` changes, which re-arms it.
     public var reminderFiredAt: Date? = nil
 
+    // Where a note came from, and what a spoken "Meeting" carries (2026-11-19).
+
+    /// How the note was made. `typed` covers everything written by hand.
+    public var origin: NoteOrigin = .typed
+    /// The recorder's name, or on the iPhone which trigger started the note.
+    public var originDetail: String? = nil
+    /// What was said, before the keyword was stripped and the text cleaned.
+    /// It is what "Make it a plain note" restores.
+    public var rawText: String? = nil
+    public var durationSec: Double? = nil
+    /// A spoken meeting. `eventState` nil means this note is not one.
+    /// `pending` waits for a yes inside the app; nothing is in the calendar
+    /// and nobody is invited until it is confirmed.
+    public var eventState: NoteEventState? = nil
+    public var eventStart: Date? = nil
+    public var eventEnd: Date? = nil
+    public var eventAllDay: Bool = false
+
     /// A not-done task with a due time that has not alerted yet.
     public var hasArmedReminder: Bool { isTask && !done && dueAt != nil && reminderFiredAt == nil }
 
@@ -215,6 +233,21 @@ public struct Note: Identifiable, Equatable {
         self.modifiedAt = modifiedAt
         self.text = text
     }
+}
+
+/// How a note came to be.
+public enum NoteOrigin: String, Equatable, Sendable {
+    case typed, phone, recorder, actionItem
+}
+
+/// Where a spoken meeting stands.
+public enum NoteEventState: String, Equatable, Sendable {
+    /// Heard, waiting for a yes.
+    case pending
+    /// Written to the calendar.
+    case confirmed
+    /// "Not a meeting": kept as a plain note.
+    case dismissed
 }
 
 /// Row counts per table: what a backup is verified against and what the
@@ -843,8 +876,9 @@ public final class TranscriptStore: ObservableObject {
         INSERT INTO notes
         (id, createdAt, modifiedAt, text, richText,
          pinned, pinX, pinY, pinW, pinH, sourceTranscriptID, sourceActionItem, position, stuck,
-         isTask, done, completedAt, dueAt, dueAllDay, reminderFiredAt)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+         isTask, done, completedAt, dueAt, dueAllDay, reminderFiredAt,
+         origin, originDetail, rawText, durationSec, eventState, eventStart, eventEnd, eventAllDay)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
         """, bind: { stmt in
             sqlite3_bind_text(stmt, 1, note.id.uuidString, -1, Self.SQLITE_TRANSIENT)
             sqlite3_bind_double(stmt, 2, note.createdAt.timeIntervalSince1970)
@@ -866,6 +900,14 @@ public final class TranscriptStore: ObservableObject {
             self.bindOptionalDate(stmt, 18, note.dueAt)
             sqlite3_bind_int(stmt, 19, note.dueAllDay ? 1 : 0)
             self.bindOptionalDate(stmt, 20, note.reminderFiredAt)
+            sqlite3_bind_text(stmt, 21, note.origin.rawValue, -1, Self.SQLITE_TRANSIENT)
+            self.bindOptionalText(stmt, 22, note.originDetail)
+            self.bindOptionalText(stmt, 23, note.rawText)
+            self.bindOptionalDouble(stmt, 24, note.durationSec)
+            self.bindOptionalText(stmt, 25, note.eventState?.rawValue)
+            self.bindOptionalDate(stmt, 26, note.eventStart)
+            self.bindOptionalDate(stmt, 27, note.eventEnd)
+            sqlite3_bind_int(stmt, 28, note.eventAllDay ? 1 : 0)
         }) else { return }
         notes.append(note)
     }
@@ -887,7 +929,9 @@ public final class TranscriptStore: ObservableObject {
         UPDATE notes SET modifiedAt = ?, text = ?, richText = ?,
         pinned = ?, pinX = ?, pinY = ?, pinW = ?, pinH = ?,
         sourceTranscriptID = ?, sourceActionItem = ?, stuck = ?,
-        isTask = ?, done = ?, completedAt = ?, dueAt = ?, dueAllDay = ?, reminderFiredAt = ?
+        isTask = ?, done = ?, completedAt = ?, dueAt = ?, dueAllDay = ?, reminderFiredAt = ?,
+        origin = ?, originDetail = ?, rawText = ?, durationSec = ?,
+        eventState = ?, eventStart = ?, eventEnd = ?, eventAllDay = ?
         WHERE id = ?;
         """, bind: { stmt in
             sqlite3_bind_double(stmt, 1, updated.modifiedAt.timeIntervalSince1970)
@@ -907,7 +951,15 @@ public final class TranscriptStore: ObservableObject {
             self.bindOptionalDate(stmt, 15, updated.dueAt)
             sqlite3_bind_int(stmt, 16, updated.dueAllDay ? 1 : 0)
             self.bindOptionalDate(stmt, 17, updated.reminderFiredAt)
-            sqlite3_bind_text(stmt, 18, updated.id.uuidString, -1, Self.SQLITE_TRANSIENT)
+            sqlite3_bind_text(stmt, 18, updated.origin.rawValue, -1, Self.SQLITE_TRANSIENT)
+            self.bindOptionalText(stmt, 19, updated.originDetail)
+            self.bindOptionalText(stmt, 20, updated.rawText)
+            self.bindOptionalDouble(stmt, 21, updated.durationSec)
+            self.bindOptionalText(stmt, 22, updated.eventState?.rawValue)
+            self.bindOptionalDate(stmt, 23, updated.eventStart)
+            self.bindOptionalDate(stmt, 24, updated.eventEnd)
+            sqlite3_bind_int(stmt, 25, updated.eventAllDay ? 1 : 0)
+            sqlite3_bind_text(stmt, 26, updated.id.uuidString, -1, Self.SQLITE_TRANSIENT)
         }) else { return }
         notes[idx] = updated
     }
@@ -1429,7 +1481,7 @@ public final class TranscriptStore: ObservableObject {
     /// The version `migrateSchema` brings a DB up to. The loaders name columns
     /// from this version, so anything short of it means the loaded arrays can't
     /// be trusted — see `schemaIsCurrent`.
-    public static let latestSchemaVersion: Int32 = 16
+    public static let latestSchemaVersion: Int32 = 17
 
     /// False when a migration step failed and the DB is behind
     /// `latestSchemaVersion`. **Every one-shot migration guards on this**: they
@@ -1695,6 +1747,21 @@ public final class TranscriptStore: ObservableObject {
             version = 16
         }
 
+        if version < 17 {
+            // Notes learn where they came from (the recorder, the phone) and
+            // can carry a spoken meeting waiting for a yes.
+            guard addColumns([("origin", "TEXT NOT NULL DEFAULT 'typed'"), ("originDetail", "TEXT"),
+                              ("rawText", "TEXT"), ("durationSec", "REAL"),
+                              ("eventState", "TEXT"), ("eventStart", "REAL"), ("eventEnd", "REAL"),
+                              ("eventAllDay", "INTEGER NOT NULL DEFAULT 0")], to: "notes") else {
+                log.error("Schema v17 column add failed; leaving user_version at \(version) to retry next launch.")
+                return
+            }
+            guard exec("PRAGMA user_version = 17;", bind: nil) else { return }
+            log.notice("Migrated schema to v17 (note origin and spoken meetings).")
+            version = 17
+        }
+
         schemaIsCurrent = version == Self.latestSchemaVersion
     }
 
@@ -1837,7 +1904,8 @@ public final class TranscriptStore: ObservableObject {
         forEachRow("""
         SELECT id, createdAt, modifiedAt, text, richText,
                pinned, pinX, pinY, pinW, pinH, sourceTranscriptID, sourceActionItem, stuck,
-               isTask, done, completedAt, dueAt, dueAllDay, reminderFiredAt
+               isTask, done, completedAt, dueAt, dueAllDay, reminderFiredAt,
+               origin, originDetail, rawText, durationSec, eventState, eventStart, eventEnd, eventAllDay
         FROM notes ORDER BY position ASC;
         """) { stmt in
             guard let idStr = Self.columnText(stmt, 0), let id = UUID(uuidString: idStr) else { return }
@@ -1862,6 +1930,14 @@ public final class TranscriptStore: ObservableObject {
             note.dueAt = Self.columnDate(stmt, 16)
             note.dueAllDay = sqlite3_column_int(stmt, 17) != 0
             note.reminderFiredAt = Self.columnDate(stmt, 18)
+            note.origin = Self.columnText(stmt, 19).flatMap(NoteOrigin.init(rawValue:)) ?? .typed
+            note.originDetail = Self.columnText(stmt, 20)
+            note.rawText = Self.columnText(stmt, 21)
+            note.durationSec = Self.columnDouble(stmt, 22)
+            note.eventState = Self.columnText(stmt, 23).flatMap(NoteEventState.init(rawValue:))
+            note.eventStart = Self.columnDate(stmt, 24)
+            note.eventEnd = Self.columnDate(stmt, 25)
+            note.eventAllDay = sqlite3_column_int(stmt, 26) != 0
             rows.append(note)
         }
         notes = rows
@@ -2215,12 +2291,12 @@ public final class TranscriptStore: ObservableObject {
         return true
     }
 
-    private func bindOptionalText(_ stmt: OpaquePointer?, _ index: Int32, _ value: String?) {
+    func bindOptionalText(_ stmt: OpaquePointer?, _ index: Int32, _ value: String?) {
         if let value { sqlite3_bind_text(stmt, index, value, -1, Self.SQLITE_TRANSIENT) }
         else { sqlite3_bind_null(stmt, index) }
     }
 
-    private func bindOptionalDouble(_ stmt: OpaquePointer?, _ index: Int32, _ value: Double?) {
+    func bindOptionalDouble(_ stmt: OpaquePointer?, _ index: Int32, _ value: Double?) {
         if let value { sqlite3_bind_double(stmt, index, value) }
         else { sqlite3_bind_null(stmt, index) }
     }

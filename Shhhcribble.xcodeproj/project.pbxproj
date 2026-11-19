@@ -9,6 +9,8 @@
 /* Begin PBXBuildFile section */
 		CF000035000000000000001A /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF000020000000000000001A /* main.swift */; };
 		CF000036000000000000001A /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF000021000000000000001A /* AppDelegate.swift */; };
+		CF000536000000000000001A /* RecorderInbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF000535000000000000001A /* RecorderInbox.swift */; };
+		CF000534000000000000001A /* Keychain.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF000533000000000000001A /* Keychain.swift */; };
 		CF000037000000000000001A /* HotKeyMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF000022000000000000001A /* HotKeyMonitor.swift */; };
 		CF000038000000000000001A /* AudioRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF000023000000000000001A /* AudioRecorder.swift */; };
 		CF000039000000000000001A /* TranscriptionEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF000024000000000000001A /* TranscriptionEngine.swift */; };
@@ -41,6 +43,7 @@
 		CF0000AA000000000000002B /* ContextWindowMeasurementTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0000AB000000000000002B /* ContextWindowMeasurementTests.swift */; };
 		CF0000E9000000000000001A /* FeedbackView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0000E8000000000000001A /* FeedbackView.swift */; };
 		CF000504000000000000001A /* BackupSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF000503000000000000001A /* BackupSettingsView.swift */; };
+		CF000532000000000000001A /* RecorderSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF000531000000000000001A /* RecorderSettingsView.swift */; };
 		CF000522000000000000001A /* SyncSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF000521000000000000001A /* SyncSettingsView.swift */; };
 		CF0000ED000000000000001A /* DesignSystem.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0000EC000000000000001A /* DesignSystem.swift */; };
 		CF0000EB000000000000001A /* FeedbackReportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0000EA000000000000001A /* FeedbackReportTests.swift */; };
@@ -77,6 +80,8 @@
 		CF000019000000000000001A /* Shhhcribble.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Shhhcribble.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		CF000020000000000000001A /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
 		CF000021000000000000001A /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		CF000535000000000000001A /* RecorderInbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecorderInbox.swift; sourceTree = "<group>"; };
+		CF000533000000000000001A /* Keychain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Keychain.swift; sourceTree = "<group>"; };
 		CF000022000000000000001A /* HotKeyMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotKeyMonitor.swift; sourceTree = "<group>"; };
 		CF000023000000000000001A /* AudioRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioRecorder.swift; sourceTree = "<group>"; };
 		CF000024000000000000001A /* TranscriptionEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranscriptionEngine.swift; sourceTree = "<group>"; };
@@ -109,6 +114,7 @@
 		CF0000AB000000000000002B /* ContextWindowMeasurementTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContextWindowMeasurementTests.swift; sourceTree = "<group>"; };
 		CF0000E8000000000000001A /* FeedbackView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedbackView.swift; sourceTree = "<group>"; };
 		CF000503000000000000001A /* BackupSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackupSettingsView.swift; sourceTree = "<group>"; };
+		CF000531000000000000001A /* RecorderSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecorderSettingsView.swift; sourceTree = "<group>"; };
 		CF000521000000000000001A /* SyncSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncSettingsView.swift; sourceTree = "<group>"; };
 		CF0000EC000000000000001A /* DesignSystem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem.swift; sourceTree = "<group>"; };
 		CF0000EA000000000000001A /* FeedbackReportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedbackReportTests.swift; sourceTree = "<group>"; };
@@ -203,6 +209,8 @@
 			children = (
 				CF000020000000000000001A /* main.swift */,
 				CF000021000000000000001A /* AppDelegate.swift */,
+				CF000535000000000000001A /* RecorderInbox.swift */,
+				CF000533000000000000001A /* Keychain.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -258,6 +266,7 @@
 				CFE00004000000000000001A /* TranscriptionsView.swift */,
 				CF0000E8000000000000001A /* FeedbackView.swift */,
 				CF000503000000000000001A /* BackupSettingsView.swift */,
+				CF000531000000000000001A /* RecorderSettingsView.swift */,
 				CF000521000000000000001A /* SyncSettingsView.swift */,
 				CF0000EC000000000000001A /* DesignSystem.swift */,
 				CF0000F9000000000000001A /* StylesView.swift */,
@@ -406,6 +415,8 @@
 			files = (
 				CF000035000000000000001A /* main.swift in Sources */,
 				CF000036000000000000001A /* AppDelegate.swift in Sources */,
+				CF000536000000000000001A /* RecorderInbox.swift in Sources */,
+				CF000534000000000000001A /* Keychain.swift in Sources */,
 				CF000037000000000000001A /* HotKeyMonitor.swift in Sources */,
 				CF000038000000000000001A /* AudioRecorder.swift in Sources */,
 				CF000061000000000000001A /* MusicPauser.swift in Sources */,
@@ -433,6 +444,7 @@
 				CFE00014000000000000001A /* TranscriptionsView.swift in Sources */,
 				CF0000E9000000000000001A /* FeedbackView.swift in Sources */,
 				CF000504000000000000001A /* BackupSettingsView.swift in Sources */,
+				CF000532000000000000001A /* RecorderSettingsView.swift in Sources */,
 				CF000522000000000000001A /* SyncSettingsView.swift in Sources */,
 				CF0000ED000000000000001A /* DesignSystem.swift in Sources */,
 				CF0000FA000000000000001A /* StylesView.swift in Sources */,

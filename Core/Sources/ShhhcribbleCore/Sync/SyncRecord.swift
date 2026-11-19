@@ -75,6 +75,14 @@ public enum SyncMapper {
         if let v = note.dueAt { f["dueAt"] = .double(v.timeIntervalSince1970) }
         if let v = note.sourceTranscriptID { f["sourceTranscriptID"] = .string(v.uuidString) }
         if let v = note.sourceActionItem { f["sourceActionItem"] = .string(v) }
+        f["origin"] = .string(note.origin.rawValue)
+        if let v = note.originDetail { f["originDetail"] = .string(v) }
+        if let v = note.rawText { f["rawText"] = .string(v) }
+        if let v = note.durationSec { f["durationSec"] = .double(v) }
+        if let v = note.eventState { f["eventState"] = .string(v.rawValue) }
+        if let v = note.eventStart { f["eventStart"] = .double(v.timeIntervalSince1970) }
+        if let v = note.eventEnd { f["eventEnd"] = .double(v.timeIntervalSince1970) }
+        f["eventAllDay"] = .double(note.eventAllDay ? 1 : 0)
         return SyncRow(kind: .note, id: note.id, modifiedAt: note.modifiedAt, fields: f)
     }
 
@@ -99,6 +107,14 @@ public enum SyncMapper {
         note.sourceTranscriptID = string(row, "sourceTranscriptID").flatMap(UUID.init(uuidString:))
         note.sourceActionItem = string(row, "sourceActionItem")
         note.richText = data(row, "richText")
+        note.origin = string(row, "origin").flatMap(NoteOrigin.init(rawValue:)) ?? .typed
+        note.originDetail = string(row, "originDetail")
+        note.rawText = string(row, "rawText")
+        note.durationSec = double(row, "durationSec")
+        note.eventState = string(row, "eventState").flatMap(NoteEventState.init(rawValue:))
+        note.eventStart = date(row, "eventStart")
+        note.eventEnd = date(row, "eventEnd")
+        note.eventAllDay = int(row, "eventAllDay") == 1
         if let existing {
             note.stuck = existing.stuck
             note.pinned = existing.pinned
@@ -225,7 +241,8 @@ extension SyncKind {
         switch self {
         case .note:
             return ["text", "createdAt", "isTask", "done", "dueAllDay", "richText", "completedAt", "dueAt",
-                    "sourceTranscriptID", "sourceActionItem"]
+                    "sourceTranscriptID", "sourceActionItem", "origin", "originDetail", "rawText", "durationSec",
+                    "eventState", "eventStart", "eventEnd", "eventAllDay"]
         case .transcript:
             return ["createdAt", "source", "title", "text", "rawText", "fileName", "durationSec", "summary",
                     "actionItems", "summaryGeneratedAt", "styleName", "styleID"]

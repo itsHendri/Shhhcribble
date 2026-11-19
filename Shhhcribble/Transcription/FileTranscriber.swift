@@ -38,6 +38,11 @@ final class FileTranscriber: ObservableObject {
     private let log = Logger(subsystem: "com.shhhcribble.app", category: "filetranscribe")
 
     private var queue: [URL] = []
+    /// Recordings from the pocket recorder waiting for their turn at the
+    /// speech model. They share this queue for one reason: it is what already
+    /// keeps a transcription from overlapping a dictation, and the model is
+    /// not safe to use from two places at once.
+    private var recorderJobs: [(url: URL, done: CheckedContinuation<(raw: String, duration: Double), Error>)] = []
     private var runTask: Task<Void, Never>?
 
     init(engine: TranscriptionEngine,
@@ -58,11 +63,22 @@ final class FileTranscriber: ObservableObject {
         drainIfIdle()
     }
 
+    /// Transcribe one recorder file and hand back the raw words. Unlike a file
+    /// the user opened, nothing else happens: no library entry, no clipboard,
+    /// no `.txt` beside it, no progress banner. The receiver decides what the
+    /// words become. Waits its turn behind a dictation or a file job.
+    func transcribeForRecorder(_ url: URL) async throws -> (raw: String, duration: Double) {
+        try await withCheckedThrowingContinuation { continuation in
+            recorderJobs.append((url, continuation))
+            drainIfIdle()
+        }
+    }
+
     /// Start the run loop unless already running or a dictation is in flight.
     /// Safe to call repeatedly (e.g. AppDelegate calls it after a recording
     /// ends to pick up files that queued during dictation).
     func drainIfIdle() {
-        guard !isRunning, !queue.isEmpty, !isDictationActive() else { return }
+        guard !isRunning, !queue.isEmpty || !recorderJobs.isEmpty, !isDictationActive() else { return }
         isRunning = true
         engine.isBusy = true
         runTask = Task { [weak self] in
@@ -81,8 +97,20 @@ final class FileTranscriber: ObservableObject {
     private func runLoop() async {
         var index = 0
         var succeeded = 0
-        while !queue.isEmpty {
+        while !queue.isEmpty || !recorderJobs.isEmpty {
             if Task.isCancelled { break }
+            // Files the user opened go first; they are waiting on screen.
+            guard !queue.isEmpty else {
+                let job = recorderJobs.removeFirst()
+                do {
+                    let result = try await engine.transcribeFile(url: job.url)
+                    let duration = await assetDuration(for: job.url) ?? result.duration
+                    job.done.resume(returning: (result.text, duration))
+                } catch {
+                    job.done.resume(throwing: error)
+                }
+                continue
+            }
             let url = queue.removeFirst()
             index += 1
             // Recompute the total each iteration so files enqueued mid-run
@@ -93,8 +121,17 @@ final class FileTranscriber: ObservableObject {
         isRunning = false
         engine.isBusy = false
         runTask = nil
-        if !Task.isCancelled { status = .finished(count: succeeded) }
-        else { status = .idle }
+        // A run that only did recorder notes says nothing: they are not files
+        // the user is waiting on, and the banner would claim otherwise.
+        if index > 0 {
+            if !Task.isCancelled { status = .finished(count: succeeded) }
+            else { status = .idle }
+        }
+        // A cancel must not leave a recorder job waiting for ever.
+        if Task.isCancelled {
+            for job in recorderJobs { job.done.resume(throwing: CancellationError()) }
+            recorderJobs.removeAll()
+        }
         // Files may have queued while we were busy (or during dictation) — retry.
         drainIfIdle()
     }
