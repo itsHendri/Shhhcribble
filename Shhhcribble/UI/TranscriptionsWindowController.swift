@@ -9,6 +9,7 @@ final class TranscriptionsWindowController: NSWindowController {
     convenience init(store: TranscriptStore,
                      fileTranscriber: FileTranscriber,
                      engine: TranscriptionEngine,
+                     backup: LibraryBackup,
                      appDelegate: AppDelegate,
                      onTranscribeFile: @escaping () -> Void,
                      onQuit: @escaping () -> Void) {
@@ -20,6 +21,7 @@ final class TranscriptionsWindowController: NSWindowController {
             store: store,
             fileTranscriber: fileTranscriber,
             engine: engine,
+            backup: backup,
             appDelegate: appDelegate,
             chrome: chrome,
             onTranscribeFile: onTranscribeFile,

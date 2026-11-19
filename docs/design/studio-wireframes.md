@@ -71,8 +71,11 @@ indicator; the title never restates it.
   files, deleted uploads; the transcript is the durable artifact) and download
   (a .txt sidecar is already written automatically at transcription time).
 - **Settings** — one rail item, master-detail. Subnav column: **Preferences ·
-  Styles · Dictionary · Feedback**, with **Check for updates · Quit** anchored
-  at the subnav bottom. Menu-bar right-click Quit remains (the CLAUDE.md "Quit
+  Styles · Dictionary · Backup · Feedback**, with **Check for updates · Quit**
+  anchored at the subnav bottom. **Backup joined on 2026-11-19** (the library
+  was lost once; the page holds the daily copy, export and import), and while
+  no backup folder is chosen the Dictations and Notes panes carry one quiet
+  line at their bottom edge saying so. Neither has had a visual pass yet. Menu-bar right-click Quit remains (the CLAUDE.md "Quit
   must stay reachable" invariant holds). Rationale for demoting Styles: quick
   *switching* lives in the menu-bar Style submenu + per-app auto; the page is
   for authoring, which is occasional.

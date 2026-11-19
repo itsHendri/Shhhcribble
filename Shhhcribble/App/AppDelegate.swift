@@ -44,6 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var transcriptStore: TranscriptStore!
     /// Coordinates file/video transcription off the AudioRecorder path.
     private var fileTranscriber: FileTranscriber!
+    private var libraryBackup: LibraryBackup!
     private var cancellables = Set<AnyCancellable>()
 
     /// Floating stickies for pinned notes (Notes module, 2026-07-23).
@@ -239,6 +240,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // the loaded AsrManager with dictation *serially* — it only runs while
         // no recording is active (and dictation is blocked while it runs).
         transcriptStore = TranscriptStore.makeDefault()
+
+        // Daily verified copy of the library in a folder the user chose (none
+        // until they choose one). Started here, straight after the store, so a
+        // launch that follows a day or more without a backup takes one before
+        // anything else can go wrong.
+        libraryBackup = LibraryBackup(store: transcriptStore)
+        libraryBackup.start()
 
         // The user must always have a valid, selectable active style. If the
         // stored id points at a deleted style (or the retired "off"), reset to
@@ -818,6 +826,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 store: transcriptStore,
                 fileTranscriber: fileTranscriber,
                 engine: transcriptionEngine,
+                backup: libraryBackup,
                 appDelegate: self,
                 onTranscribeFile: { [weak self] in self?.presentFilePicker() },
                 onQuit: { NSApp.terminate(nil) }
