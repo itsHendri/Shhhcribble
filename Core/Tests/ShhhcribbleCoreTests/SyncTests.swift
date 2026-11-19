@@ -155,7 +155,73 @@ final class SyncTests: XCTestCase {
         XCTAssertEqual(merged.row.fields["summary"], .string("old summary"))
     }
 
+    /// The common case, not an edge: a task is ticked in the phone's widget
+    /// and waits hours to upload; meanwhile its text is edited on the Mac.
+    func testATickAndATextEditOnTwoDevicesBothSurvive() {
+        let id = UUID()
+        func task(text: String, edited: TimeInterval, done: Bool, ticked: TimeInterval?) -> SyncRow {
+            var note = Note(id: id, createdAt: at(1), modifiedAt: at(edited), text: text)
+            note.isTask = true
+            note.done = done
+            note.completedAt = done ? ticked.map(at) : nil
+            note.doneChangedAt = ticked.map(at)
+            return SyncMapper.row(for: note)
+        }
+        // Phone: ticked at 100 (and the tick stamped the row at 100). Mac: text edited at 500.
+        let phone = task(text: "Call the bank", edited: 100, done: true, ticked: 100)
+        let mac = task(text: "Call the bank about the card", edited: 500, done: false, ticked: nil)
+
+        for (local, remote) in [(phone, mac), (mac, phone)] {
+            let merged = SyncMapper.note(from: SyncConflict.merged(local: local, remote: remote).row, existing: nil)
+            XCTAssertEqual(merged.text, "Call the bank about the card")
+            XCTAssertTrue(merged.done, "the tick survives the later text edit")
+            XCTAssertEqual(merged.completedAt, at(100))
+        }
+
+        // And an un-tick made later beats an earlier tick, whichever row wins the text.
+        let unticked = task(text: "Call the bank", edited: 50, done: false, ticked: 900)
+        let merged = SyncMapper.note(from: SyncConflict.merged(local: unticked, remote: phone).row, existing: nil)
+        XCTAssertFalse(merged.done)
+        XCTAssertNil(merged.completedAt)
+    }
+
+    func testTickingStampsItsOwnTime() {
+        let store = makeStore()
+        let task = store.addTask(text: "t")
+        XCTAssertNil(store.notes[0].doneChangedAt)
+        store.toggleNoteDone(id: task.id, now: at(300))
+        XCTAssertEqual(store.notes[0].doneChangedAt, at(300))
+        store.toggleNoteDone(id: task.id, now: at(400))
+        XCTAssertEqual(store.notes[0].doneChangedAt, at(400))
+        XCTAssertFalse(store.notes[0].done)
+    }
+
     // MARK: - Planning
+
+    /// A library that vanished is not a user deleting things one by one.
+    func testALargeDeleteIsHeldForConfirmation() {
+        func plan(_ deletes: Int) -> SyncPlanner.Plan { SyncPlanner.Plan(deletes: (0..<deletes).map(String.init)) }
+        XCTAssertFalse(SyncPlanner.deletesNeedConfirmation(plan(1), knownCount: 3), "deleting one note of three is ordinary")
+        XCTAssertFalse(SyncPlanner.deletesNeedConfirmation(plan(5), knownCount: 5), "a handful never asks")
+        XCTAssertFalse(SyncPlanner.deletesNeedConfirmation(plan(20), knownCount: 1_000), "a tidy-up in a big library")
+        XCTAssertTrue(SyncPlanner.deletesNeedConfirmation(plan(6), knownCount: 6), "everything gone")
+        XCTAssertTrue(SyncPlanner.deletesNeedConfirmation(plan(300), knownCount: 1_000), "Clear All, or a restore of an old backup")
+        XCTAssertTrue(SyncPlanner.deletesNeedConfirmation(plan(51), knownCount: 100_000), "more than fifty always asks")
+    }
+
+    /// The scenario itself: sync is on, then the notes table is emptied.
+    func testAnEmptiedLibraryPlansDeletesThatWouldBeHeld() {
+        let store = makeStore()
+        for i in 0..<12 { store.addNote(Note(text: "note \(i)")) }
+        for row in store.syncRows(includeDictations: true) { store.recordSynced(row, systemFields: nil) }
+        for note in store.notes { store.deleteNote(id: note.id) }
+
+        let rows = store.syncRows(includeDictations: true)
+        let known = store.syncBookkeeping().mapValues { $0.contentHash }
+        let plan = SyncPlanner.plan(local: Dictionary(uniqueKeysWithValues: rows.map { ($0.recordName, $0.contentHash) }), known: known)
+        XCTAssertEqual(plan.deletes.count, 12)
+        XCTAssertTrue(SyncPlanner.deletesNeedConfirmation(plan, knownCount: known.count))
+    }
 
     func testPlanSendsWhatDiffersAndDeletesWhatIsGone() {
         let plan = SyncPlanner.plan(

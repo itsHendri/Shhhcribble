@@ -73,6 +73,7 @@ public enum SyncMapper {
         if let v = note.richText { f["richText"] = .data(v) }
         if let v = note.completedAt { f["completedAt"] = .double(v.timeIntervalSince1970) }
         if let v = note.dueAt { f["dueAt"] = .double(v.timeIntervalSince1970) }
+        if let v = note.doneChangedAt { f["doneChangedAt"] = .double(v.timeIntervalSince1970) }
         if let v = note.sourceTranscriptID { f["sourceTranscriptID"] = .string(v.uuidString) }
         if let v = note.sourceActionItem { f["sourceActionItem"] = .string(v) }
         f["origin"] = .string(note.origin.rawValue)
@@ -104,6 +105,7 @@ public enum SyncMapper {
         note.dueAllDay = int(row, "dueAllDay") == 1
         note.completedAt = date(row, "completedAt")
         note.dueAt = date(row, "dueAt")
+        note.doneChangedAt = date(row, "doneChangedAt")
         note.sourceTranscriptID = string(row, "sourceTranscriptID").flatMap(UUID.init(uuidString:))
         note.sourceActionItem = string(row, "sourceActionItem")
         note.richText = data(row, "richText")
@@ -241,6 +243,7 @@ extension SyncKind {
         switch self {
         case .note:
             return ["text", "createdAt", "isTask", "done", "dueAllDay", "richText", "completedAt", "dueAt",
+                    "doneChangedAt",
                     "sourceTranscriptID", "sourceActionItem", "origin", "originDetail", "rawText", "durationSec",
                     "eventState", "eventStart", "eventEnd", "eventAllDay"]
         case .transcript:
@@ -266,19 +269,29 @@ public enum SyncConflict {
         local.modifiedAt > remote.modifiedAt ? .local : .remote
     }
 
-    /// The row to keep. One exception to whole-row: **a transcript's summary
-    /// is judged by its own timestamp**, so regenerating a summary on one
-    /// device never loses a title edited on the other, and the newer summary
-    /// survives whichever row wins the rest.
+    /// The row to keep. Two exceptions to whole-row, each a group of fields
+    /// that is judged by its own timestamp and survives whichever row wins
+    /// the rest:
+    ///
+    /// - **A transcript's summary**, so regenerating a summary on one device
+    ///   never loses a title edited on the other.
+    /// - **A task's tick**, so a task ticked in the phone's widget (which can
+    ///   wait hours to upload) and the same task's text edited on the Mac in
+    ///   the meantime both survive. Without this, one of the two is lost every
+    ///   time, and it is the common case, not an edge.
     public static func merged(local: SyncRow, remote: SyncRow) -> (row: SyncRow, winner: Winner) {
         let winner = winner(local: local, remote: remote)
         var keep = winner == .local ? local : remote
-        guard keep.kind == .transcript else { return (keep, winner) }
         let other = winner == .local ? remote : local
-        let keptAt = SyncMapper.double(keep, "summaryGeneratedAt") ?? -.infinity
-        let otherAt = SyncMapper.double(other, "summaryGeneratedAt") ?? -.infinity
-        if otherAt > keptAt {
-            for key in ["summary", "actionItems", "summaryGeneratedAt"] { keep.fields[key] = other.fields[key] }
+        func carry(_ keys: [String], judgedBy stamp: String) {
+            let keptAt = SyncMapper.double(keep, stamp) ?? -.infinity
+            let otherAt = SyncMapper.double(other, stamp) ?? -.infinity
+            if otherAt > keptAt { for key in keys { keep.fields[key] = other.fields[key] } }
+        }
+        switch keep.kind {
+        case .transcript: carry(["summary", "actionItems", "summaryGeneratedAt"], judgedBy: "summaryGeneratedAt")
+        case .note:       carry(["done", "completedAt", "doneChangedAt"], judgedBy: "doneChangedAt")
+        case .dictionaryEntry, .style: break
         }
         return (keep, winner)
     }
@@ -300,6 +313,22 @@ public enum SyncPlanner {
             self.saves = saves
             self.deletes = deletes
         }
+    }
+
+    /// Whether a plan's deletes are too many to send without asking.
+    ///
+    /// A delete is inferred from a row that is gone. That is right for one
+    /// row and dangerous for many: a Clear All, an old backup restored over a
+    /// live library or a bad migration would all read as "the user deleted
+    /// everything", and would then empty the library on every other device.
+    /// The Mac lost its library once already. So a large delete is held and
+    /// the user is asked; nothing is sent until they say so.
+    ///
+    /// Large means more than fifty rows, or more than five when that is over
+    /// a quarter of what the server has.
+    public static func deletesNeedConfirmation(_ plan: Plan, knownCount: Int) -> Bool {
+        let n = plan.deletes.count
+        return n > 50 || (n > 5 && n * 4 > knownCount)
     }
 
     /// - `local`: content hash by record name, for every row that should sync.

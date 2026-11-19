@@ -127,6 +127,10 @@ public final class LibrarySync: ObservableObject {
         /// Sync cannot run here, with the reason in plain words.
         case unavailable(String)
         case syncing
+        /// This many rows are gone from this device and would be deleted from
+        /// iCloud and from every other device. Held until the user answers:
+        /// `confirmHeldDeletes()` or `restoreHeldRows()`.
+        case needsConfirmation(deletes: Int)
         case upToDate(Date)
         case failed(String)
     }
@@ -145,6 +149,13 @@ public final class LibrarySync: ObservableObject {
     private var bridge: Bridge?
     private var changes: AnyCancellable?
     private var applyingRemote = false
+    private var heldDeletes: [String] = []
+    private var deletesConfirmed = false
+    private var container: CKContainer?
+    /// Called on the main actor with the ids of rows that another device
+    /// changed or deleted, after they are written in. The iPhone reschedules
+    /// its notifications and reloads its widget from here.
+    public var onRemoteChange: ((Set<UUID>) -> Void)?
     private let zoneID = CKRecordZone.ID(zoneName: LibrarySync.zoneName, ownerName: CKCurrentUserDefaultName)
     private let log = Logger(subsystem: "com.shhhcribble.app", category: "sync")
 
@@ -177,6 +188,7 @@ public final class LibrarySync: ObservableObject {
             return
         }
         let container = CKContainer(identifier: containerID)
+        self.container = container
         do {
             guard try await container.accountStatus() == .available else {
                 status = .unavailable("Sign in to iCloud in System Settings to turn sync on.")
@@ -230,7 +242,7 @@ public final class LibrarySync: ObservableObject {
         do {
             try await engine.fetchChanges()
             try await engine.sendChanges()
-            status = .upToDate(Date())
+            if heldDeletes.isEmpty { status = .upToDate(Date()) }
         } catch {
             status = .failed(error.localizedDescription)
             log.error("Sync failed: \(error.localizedDescription, privacy: .public)")
@@ -251,11 +263,57 @@ public final class LibrarySync: ObservableObject {
         // (dictations, with that switch off) are left alone on the server.
         let here = Set(store.transcripts.map(\.id.uuidString))
         let kept = Set(book.keys.filter { local[$0] == nil && here.contains($0) })
-        let plan = SyncPlanner.plan(local: local, known: known, kept: kept)
+        var plan = SyncPlanner.plan(local: local, known: known, kept: kept)
+        if !deletesConfirmed, SyncPlanner.deletesNeedConfirmation(plan, knownCount: known.count) {
+            // Too many rows are gone to assume the user meant it. Send the
+            // saves, hold the deletes, and ask.
+            heldDeletes = plan.deletes
+            plan.deletes = []
+            status = .needsConfirmation(deletes: heldDeletes.count)
+        } else {
+            heldDeletes = []
+            deletesConfirmed = false
+            if case .needsConfirmation = status { status = .syncing }
+        }
         guard !plan.saves.isEmpty || !plan.deletes.isEmpty else { return }
         engine.state.add(pendingRecordZoneChanges:
             plan.saves.map { .saveRecord(CKRecord.ID(recordName: $0, zoneID: zoneID)) }
             + plan.deletes.map { .deleteRecord(CKRecord.ID(recordName: $0, zoneID: zoneID)) })
+    }
+
+    /// The user meant it: delete the held rows from iCloud and everywhere.
+    public func confirmHeldDeletes() {
+        guard !heldDeletes.isEmpty else { return }
+        deletesConfirmed = true
+        reconcile()
+    }
+
+    /// The user did not mean it: bring the held rows back from iCloud. Their
+    /// bookkeeping is dropped first, so nothing can read them as deletes
+    /// while the fetch runs, and each row that comes back is written in.
+    public func restoreHeldRows() async {
+        guard let container, !heldDeletes.isEmpty else { return }
+        let names = heldDeletes
+        heldDeletes = []
+        for name in names { store.removeSyncBookkeeping(name) }
+        status = .syncing
+        let ids = names.map { CKRecord.ID(recordName: $0, zoneID: zoneID) }
+        applyingRemote = true
+        defer { applyingRemote = false }
+        do {
+            // CloudKit takes a few hundred ids at a time.
+            for start in stride(from: 0, to: ids.count, by: 200) {
+                let batch = Array(ids[start..<min(start + 200, ids.count)])
+                for (_, result) in try await container.privateCloudDatabase.records(for: batch) {
+                    if case .success(let record) = result, let row = SyncRecordCoder.row(from: record) {
+                        store.applyRemote(row, systemFields: SyncRecordCoder.systemFields(of: record))
+                    }
+                }
+            }
+            status = .upToDate(Date())
+        } catch {
+            status = .failed(error.localizedDescription)
+        }
     }
 
     fileprivate func record(for id: CKRecord.ID) -> CKRecord? {
@@ -301,6 +359,9 @@ public final class LibrarySync: ObservableObject {
             for modification in changes.modifications { receive(modification.record) }
             for deletion in changes.deletions { store.applyRemoteDeletion(recordName: deletion.recordID.recordName) }
             applyingRemote = false
+            let names = changes.modifications.map(\.record.recordID.recordName) + changes.deletions.map(\.recordID.recordName)
+            let ids = Set(names.compactMap(UUID.init(uuidString:)))
+            if !ids.isEmpty { onRemoteChange?(ids) }
 
         case .sentRecordZoneChanges(let sent):
             applyingRemote = true
@@ -325,7 +386,7 @@ public final class LibrarySync: ObservableObject {
             }
 
         case .didFetchChanges, .didSendChanges:
-            if case .syncing = status { status = .upToDate(Date()) }
+            if case .syncing = status, heldDeletes.isEmpty { status = .upToDate(Date()) }
 
         case .sentDatabaseChanges, .willFetchChanges, .willFetchRecordZoneChanges,
              .didFetchRecordZoneChanges, .willSendChanges:
