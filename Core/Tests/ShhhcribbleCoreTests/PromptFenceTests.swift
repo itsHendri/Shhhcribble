@@ -1,5 +1,5 @@
 import XCTest
-@testable import Shhhcribble
+@testable import ShhhcribbleCore
 
 /// Pins the prompt-injection fence. A live on-device probe (2026-07-10) showed a
 /// payload containing `</transcript>` closed the old fixed fence and the model

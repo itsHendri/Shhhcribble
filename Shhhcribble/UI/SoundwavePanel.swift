@@ -1,4 +1,5 @@
 import AppKit
+import ShhhcribbleCore
 import AVFoundation
 import SwiftUI
 import os

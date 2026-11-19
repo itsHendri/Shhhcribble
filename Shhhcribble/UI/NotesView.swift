@@ -1,4 +1,5 @@
 import SwiftUI
+import ShhhcribbleCore
 import AppKit
 
 /// The Notes shelf — **one master-detail over everything you keep**: written
@@ -273,13 +274,7 @@ struct NotesView: View {
     /// than `split`ting — this runs per visible row, and a note holding a pasted
     /// transcript would otherwise allocate an array of every one of its lines
     /// just to read the first.
-    static func preview(_ text: String) -> String {
-        let firstLine = text.prefix { !$0.isNewline }
-        let trimmed = firstLine.trimmingCharacters(in: .whitespaces)
-        if trimmed.isEmpty { return "New note" }
-        let prefix = String(trimmed.prefix(80))
-        return trimmed.count > 80 ? "\(prefix)…" : prefix
-    }
+    static func preview(_ text: String) -> String { Note.preview(text) }
 }
 
 // MARK: - List row

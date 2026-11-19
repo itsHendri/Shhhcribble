@@ -1,4 +1,5 @@
 import AppKit
+import ShhhcribbleCore
 import SwiftUI
 
 /// Hosting view that reports `acceptsFirstMouse`, so a click landing on a

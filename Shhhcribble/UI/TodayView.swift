@@ -1,4 +1,5 @@
 import SwiftUI
+import ShhhcribbleCore
 import AppKit
 
 /// The Dictations stream — the day-scoped record of what you said.

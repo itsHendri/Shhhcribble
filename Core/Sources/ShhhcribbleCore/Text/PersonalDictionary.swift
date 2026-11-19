@@ -2,25 +2,25 @@ import Foundation
 
 /// A single phrase→replacement substitution in the user's personal dictionary
 /// (names, jargon — terms Parakeet reliably mishears).
-struct DictionaryEntry: Codable, Identifiable, Equatable {
-    var id = UUID()
-    var phrase: String
-    var replacement: String
-    var caseSensitive: Bool = false
+public struct DictionaryEntry: Codable, Identifiable, Equatable {
+    public var id = UUID()
+    public var phrase: String
+    public var replacement: String
+    public var caseSensitive: Bool = false
 
     // Tolerant decoding: synthesized Codable ignores property defaults, so a
     // stored entry missing `id` or `caseSensitive` (hand-edited defaults, or a
     // future schema change) would otherwise fail decode — and because the
     // store decodes all-or-nothing, one bad entry would silently wipe the
     // whole dictionary. Decode optionals with defaults instead.
-    init(id: UUID = UUID(), phrase: String, replacement: String, caseSensitive: Bool = false) {
+    public init(id: UUID = UUID(), phrase: String, replacement: String, caseSensitive: Bool = false) {
         self.id = id
         self.phrase = phrase
         self.replacement = replacement
         self.caseSensitive = caseSensitive
     }
 
-    init(from decoder: Decoder) throws {
+    public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id            = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
         phrase        = try c.decode(String.self, forKey: .phrase)
@@ -47,9 +47,9 @@ struct DictionaryEntry: Codable, Identifiable, Equatable {
 /// - `caseSensitive == false` matches any casing; the **replacement is always
 ///   used verbatim** (no smart-case adaption) because the dominant use case is
 ///   fixing proper nouns where the replacement's own casing is the point.
-enum PersonalDictionary {
+public enum PersonalDictionary {
 
-    static func apply(_ entries: [DictionaryEntry], to text: String) -> String {
+    public static func apply(_ entries: [DictionaryEntry], to text: String) -> String {
         guard !text.isEmpty, !entries.isEmpty else { return text }
 
         var s = text

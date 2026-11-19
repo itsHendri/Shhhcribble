@@ -11,9 +11,9 @@ import Foundation
 /// style's UUID. An `activeStyleID` that no longer resolves to a stored style
 /// (deleted) falls back to Default clean-up, so a dangling default never silently
 /// disables cleanup.
-enum StyleResolver {
+public enum StyleResolver {
 
-    static func resolve(frontmostBundleID: String?,
+    public static func resolve(frontmostBundleID: String?,
                         activeStyleID: String,
                         styles: [Style]) -> ActiveStyle {
         // Per-app override first.
@@ -27,7 +27,7 @@ enum StyleResolver {
 
     /// Map a stored `activeStyleID` string onto an `ActiveStyle`. Unknown ids
     /// (e.g. a deleted style) resolve to Default clean-up.
-    static func active(for id: String, styles: [Style]) -> ActiveStyle {
+    public static func active(for id: String, styles: [Style]) -> ActiveStyle {
         switch id {
         case ActiveStyle.offID:
             return .off

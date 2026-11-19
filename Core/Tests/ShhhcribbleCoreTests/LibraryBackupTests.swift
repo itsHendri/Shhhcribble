@@ -1,6 +1,6 @@
 import XCTest
+@testable import ShhhcribbleCore
 import SQLite3
-@testable import Shhhcribble
 
 /// Backup, export and import of the whole library. Every test works in its own
 /// temp folder with its own UserDefaults suite, so nothing here can touch the

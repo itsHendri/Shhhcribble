@@ -1,4 +1,5 @@
 import XCTest
+import ShhhcribbleCore
 @testable import Shhhcribble
 
 /// Tests for two-sided call transcript assembly — attribution, ordering, and

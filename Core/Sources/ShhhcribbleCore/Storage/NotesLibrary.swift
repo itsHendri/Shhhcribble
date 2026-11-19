@@ -6,12 +6,12 @@ import Foundation
 /// optionals need a third bit saying which one is current and can silently
 /// disagree with each other. Here the illegal state can't be written down, and
 /// search's two jump destinations set it directly.
-enum NoteListSelection: Hashable {
+public enum NoteListSelection: Hashable {
     case note(UUID)
     case document(UUID)
 
     /// The underlying row id, for `.id(...)` keying and comparisons.
-    var id: UUID {
+    public var id: UUID {
         switch self {
         case .note(let id), .document(let id): return id
         }
@@ -26,11 +26,11 @@ enum NoteListSelection: Hashable {
 /// in what they're *for* — both are things you keep and come back to. What
 /// still differs is the detail pane, which is why the row carries its case
 /// rather than being flattened into a common struct.
-enum NoteOrDocument: Identifiable, Equatable {
+public enum NoteOrDocument: Identifiable, Equatable {
     case note(Note)
     case document(Transcript)
 
-    var id: NoteListSelection {
+    public var id: NoteListSelection {
         switch self {
         case .note(let n):     return .note(n.id)
         case .document(let t): return .document(t.id)
@@ -38,20 +38,20 @@ enum NoteOrDocument: Identifiable, Equatable {
     }
 
     /// When it landed — what the shelf sorts and groups by.
-    var date: Date {
+    public var date: Date {
         switch self {
         case .note(let n):     return n.createdAt
         case .document(let t): return t.createdAt
         }
     }
 
-    var isDocument: Bool {
+    public var isDocument: Bool {
         if case .document = self { return true }
         return false
     }
 
     /// On screen as a sticky right now — true for either kind since 2026-08-30.
-    var isOnScreen: Bool {
+    public var isOnScreen: Bool {
         switch self {
         case .note(let n):     return n.stuck
         case .document(let t): return t.stuck
@@ -59,9 +59,9 @@ enum NoteOrDocument: Identifiable, Equatable {
     }
 
     /// The one-line title a row shows.
-    var title: String {
+    public var title: String {
         switch self {
-        case .note(let n):     return NotesView.preview(n.text)
+        case .note(let n):     return Note.preview(n.text)
         case .document(let t): return t.menuTitle
         }
     }
@@ -69,7 +69,7 @@ enum NoteOrDocument: Identifiable, Equatable {
 
 /// Pure assembly of the Notes shelf, kept out of the view so "what order is the
 /// list in" is a tested question rather than an inline sort.
-enum NotesLibrary {
+public enum NotesLibrary {
 
     /// Notes and documents interleaved, newest first.
     ///
@@ -77,7 +77,7 @@ enum NotesLibrary {
     /// and churn `ForEach` identity — the same reason `Timeline.items` does it,
     /// and more likely here, since a note created from a document's action item
     /// can share its second.
-    static func merged(notes: [Note], documents: [Transcript]) -> [NoteOrDocument] {
+    public static func merged(notes: [Note], documents: [Transcript]) -> [NoteOrDocument] {
         let rows = notes.map(NoteOrDocument.note) + documents.map(NoteOrDocument.document)
         return rows.sorted {
             ($0.date, $0.id.id.uuidString) > ($1.date, $1.id.id.uuidString)
@@ -94,7 +94,7 @@ enum NotesLibrary {
     ///
     /// **Documents can be on screen too** as of 2026-08-30 (Hendri's ruling that
     /// a document can be pinned) — this used to test only notes.
-    static func partitioned(_ rows: [NoteOrDocument])
+    public static func partitioned(_ rows: [NoteOrDocument])
     -> (onScreen: [NoteOrDocument], rest: [NoteOrDocument]) {
         var onScreen: [NoteOrDocument] = []
         var rest: [NoteOrDocument] = []
@@ -115,18 +115,18 @@ enum NotesLibrary {
 /// The asymmetry that matters: **a note tab is editable, a document tab is
 /// not.** Everything in `StickyTabsModel` about saving, debouncing and pending
 /// edits applies only to the note case.
-enum StickyItem: Identifiable, Equatable {
+public enum StickyItem: Identifiable, Equatable {
     case note(Note)
     case document(Transcript)
 
-    var id: UUID {
+    public var id: UUID {
         switch self {
         case .note(let n):     return n.id
         case .document(let t): return t.id
         }
     }
 
-    var createdAt: Date {
+    public var createdAt: Date {
         switch self {
         case .note(let n):     return n.createdAt
         case .document(let t): return t.createdAt
@@ -134,14 +134,14 @@ enum StickyItem: Identifiable, Equatable {
     }
 
     /// Tab label. A note has no title of its own, so it borrows its first line.
-    var tabTitle: String {
+    public var tabTitle: String {
         switch self {
-        case .note(let n):     return NotesView.preview(n.text)
+        case .note(let n):     return Note.preview(n.text)
         case .document(let t): return t.menuTitle
         }
     }
 
-    var isDocument: Bool {
+    public var isDocument: Bool {
         if case .document = self { return true }
         return false
     }
@@ -153,7 +153,7 @@ enum StickyItem: Identifiable, Equatable {
     /// small card, and the summary is the part worth having in front of you —
     /// but falling back matters, because summaries are generated on demand and
     /// most documents won't have one when they're first put on screen.
-    var documentBody: String? {
+    public var documentBody: String? {
         guard case .document(let t) = self else { return nil }
         if let summary = t.summary, !summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return summary
@@ -163,9 +163,25 @@ enum StickyItem: Identifiable, Equatable {
 
     /// Whether the body above is the summary rather than the raw transcript —
     /// the card says which, so a fallback never reads as a failed summary.
-    var isShowingSummary: Bool {
+    public var isShowingSummary: Bool {
         guard case .document(let t) = self else { return false }
         guard let summary = t.summary else { return false }
         return !summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+}
+
+extension Note {
+    /// First line, capped, for row display and confirms. Takes the prefix
+    /// rather than splitting: this runs per visible row, and a note holding a
+    /// pasted transcript would otherwise allocate an array of every one of its
+    /// lines just to read the first. Lives in the core (moved from `NotesView`
+    /// on 2026-11-19) because the shelf's row title is the same on every
+    /// platform.
+    public static func preview(_ text: String) -> String {
+        let firstLine = text.prefix { !$0.isNewline }
+        let trimmed = firstLine.trimmingCharacters(in: .whitespaces)
+        if trimmed.isEmpty { return "New note" }
+        let prefix = String(trimmed.prefix(80))
+        return trimmed.count > 80 ? "\(prefix)…" : prefix
     }
 }

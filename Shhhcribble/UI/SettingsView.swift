@@ -1,4 +1,5 @@
 import SwiftUI
+import ShhhcribbleCore
 import ApplicationServices
 import AVFoundation
 

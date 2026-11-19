@@ -10,14 +10,19 @@ import Foundation
 /// and `name` is `nil` (the caller defaults to the filename stem). Deliberately
 /// forgiving: a malformed or absent frontmatter never fails — it just yields
 /// whole-file-as-prompt.
-enum SkillFileParser {
+public enum SkillFileParser {
 
-    struct Parsed: Equatable {
-        var name: String?
-        var prompt: String
+    public struct Parsed: Equatable {
+        public var name: String?
+        public var prompt: String
+
+        public init(name: String? = nil, prompt: String) {
+            self.name = name
+            self.prompt = prompt
+        }
     }
 
-    static func parse(_ contents: String) -> Parsed {
+    public static func parse(_ contents: String) -> Parsed {
         let normalized = contents.replacingOccurrences(of: "\r\n", with: "\n")
 
         guard let fm = frontmatter(normalized) else {
@@ -38,8 +43,8 @@ enum SkillFileParser {
     // MARK: - Frontmatter
 
     private struct Frontmatter {
-        var fields: [String: String]
-        var body: String
+        public var fields: [String: String]
+        public var body: String
     }
 
     /// Recognize a leading `---\n … \n---\n` block. Returns nil when the file

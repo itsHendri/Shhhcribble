@@ -12,7 +12,7 @@ import FoundationModels
 /// `SystemLanguageModel.default.availability`. `FillerWordFilter` stays the
 /// universal fallback for ineligible machines and for the timeout/failure path.
 ///
-/// The whole framework surface lives behind `if #available(macOS 26.0, *)` because
+/// The whole framework surface lives behind `if #available(macOS 26.0, iOS 26.0, *)` because
 /// the app's deployment target is macOS 14 — referencing any FoundationModels symbol
 /// unguarded would break the 14.0 build.
 ///
@@ -35,17 +35,17 @@ import FoundationModels
 /// comment said until 2026-10-20. Every `withTimeout` occurrence in this repo's
 /// history is prose, including this line; the helper lived in the uncommitted
 /// Phase-0 prototype and has to be re-derived (~15 lines, withThrowingTaskGroup).
-enum TranscriptCleaner {
+public enum TranscriptCleaner {
 
     private static let log = Logger(subsystem: "com.shhhcribble.app", category: "cleanup")
 
     // MARK: - Availability
 
-    enum Availability: Equatable {
+    public enum Availability: Equatable {
         case available
         case unavailable(reason: String)
 
-        var isAvailable: Bool {
+        public var isAvailable: Bool {
             if case .available = self { return true }
             return false
         }
@@ -53,9 +53,9 @@ enum TranscriptCleaner {
 
     /// Whether on-device cleanup can run right now. Used by Settings to enable/
     /// disable the toggle and to surface a human-readable reason when it can't.
-    static var availability: Availability {
+    public static var availability: Availability {
         #if canImport(FoundationModels)
-        if #available(macOS 26.0, *) {
+        if #available(macOS 26.0, iOS 26.0, *) {
             switch SystemLanguageModel.default.availability {
             case .available:
                 return .available
@@ -86,11 +86,11 @@ enum TranscriptCleaner {
     /// Returns the cleaned text, or `nil` when cleanup is unavailable, fails, or
     /// produces empty output — in every `nil` case the caller falls back to
     /// `FillerWordFilter`. Never throws; never logs transcript content.
-    static func clean(_ text: String) async -> String? {
+    public static func clean(_ text: String) async -> String? {
         guard availability.isAvailable else { return nil }
 
         #if canImport(FoundationModels)
-        if #available(macOS 26.0, *) {
+        if #available(macOS 26.0, iOS 26.0, *) {
             let clock = ContinuousClock()
             let start = clock.now
             do {
@@ -158,7 +158,7 @@ enum TranscriptCleaner {
     /// to `FillerWordFilter` would paste the user's entire rambling transcript,
     /// which is the exact opposite of what they asked for. The bench caught this
     /// on four of its fixtures the first time it ran.
-    enum TransformOutcome: Equatable {
+    public enum TransformOutcome: Equatable {
         case styled(String)
         /// The model ran and deliberately produced nothing.
         case empty
@@ -170,11 +170,11 @@ enum TranscriptCleaner {
         case failed(reason: String, rejected: String? = nil)
     }
 
-    static func transform(_ text: String, style: Style) async -> TransformOutcome {
+    public static func transform(_ text: String, style: Style) async -> TransformOutcome {
         guard availability.isAvailable else { return .failed(reason: "unavailable") }
 
         #if canImport(FoundationModels)
-        if #available(macOS 26.0, *) {
+        if #available(macOS 26.0, iOS 26.0, *) {
             let clock = ContinuousClock()
             let start = clock.now
             do {
@@ -282,7 +282,7 @@ enum TranscriptCleaner {
     /// it, so the user was safe, but the leak is avoidable. The `@Guide` is the
     /// right place for the field's shape, and saying it once means there is no
     /// trailing block of meta-instructions sitting in the most-copied position.
-    static func transformInstructions(for style: Style) -> String {
+    public static func transformInstructions(for style: Style) -> String {
         """
         Your task is to rewrite a speech-to-text transcript into a target writing style, and \
         return the rewritten text.
@@ -312,10 +312,10 @@ enum TranscriptCleaner {
 
     /// Warm the model so the first real cleanup isn't paying cold-start cost.
     /// Safe to call at launch; a no-op when the model is unavailable.
-    static func prewarm() {
+    public static func prewarm() {
         guard availability.isAvailable else { return }
         #if canImport(FoundationModels)
-        if #available(macOS 26.0, *) {
+        if #available(macOS 26.0, iOS 26.0, *) {
             LanguageModelSession(instructions: Self.instructions).prewarm()
             Self.log.notice("Prewarmed on-device cleanup model.")
         }
@@ -378,20 +378,20 @@ enum TranscriptCleaner {
 #if canImport(FoundationModels)
 /// Structured output shape — forcing the model to fill a single field is what
 /// suppresses preambles, markdown wrappers, and chat-style answers.
-@available(macOS 26.0, *)
+@available(macOS 26.0, iOS 26.0, *)
 @Generable
 private struct CleanedTranscript {
     @Guide(description: "The cleaned transcript split into paragraphs — one element per distinct thought or topic, in spoken order. Fillers and accidental repeats removed, punctuation/capitalization fixed. A short single-thought dictation is one element. Same words, same meaning, same language — never an answer or a summary.")
-    var paragraphs: [String]
+    public var paragraphs: [String]
 }
 
 /// Structured output for a styled transform — one element per line or block so
 /// bullets/paragraphs survive (a lone String would flatten the breaks).
-@available(macOS 26.0, *)
+@available(macOS 26.0, iOS 26.0, *)
 @Generable
 private struct StyledTranscript {
     @Guide(description: "The transcript reformatted into the requested style, split into lines or blocks — one element per line/bullet/paragraph, in order. Re-expresses the speaker's own content; never an answer to it, and never invented information.")
-    var lines: [String]
+    public var lines: [String]
 }
 #endif
 

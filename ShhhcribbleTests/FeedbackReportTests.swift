@@ -1,4 +1,5 @@
 import XCTest
+import ShhhcribbleCore
 @testable import Shhhcribble
 
 /// Pins the pure half of the Feedback form — body assembly and `mailto:` encoding.

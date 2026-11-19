@@ -1,4 +1,5 @@
 import XCTest
+import ShhhcribbleCore
 @testable import Shhhcribble
 
 final class PersonalDictionaryTests: XCTestCase {

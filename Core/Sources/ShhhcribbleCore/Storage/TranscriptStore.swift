@@ -10,7 +10,7 @@ import os
 /// recovery and reuse, never a document); `.file` and `.call` are long-form
 /// material you keep, and are what `TranscriptStore.documents(matching:)`
 /// returns. Add a new case on the document side of that predicate deliberately.
-enum TranscriptSource: String, Codable, Equatable {
+public enum TranscriptSource: String, Codable, Equatable {
     case dictation
     case file
     /// Your side of a detected call, captured to the library. Stored as
@@ -18,12 +18,12 @@ enum TranscriptSource: String, Codable, Equatable {
     case call
 
     /// True for the long-form sources that live in the Documents tab.
-    var isDocument: Bool { self != .dictation }
+    public var isDocument: Bool { self != .dictation }
 
     /// How this source shows up in chrome. Here rather than in a view because
     /// three surfaces now need the same answer (the reader header, the Today
     /// stream, the Pinned board) and a fourth would otherwise invent a fifth.
-    var icon: String {
+    public var icon: String {
         switch self {
         case .dictation: return "mic"
         case .file:      return "waveform"
@@ -31,7 +31,7 @@ enum TranscriptSource: String, Codable, Equatable {
         }
     }
 
-    var label: String {
+    public var label: String {
         switch self {
         case .dictation: return "Dictated"
         case .file:      return "Imported"
@@ -43,37 +43,37 @@ enum TranscriptSource: String, Codable, Equatable {
 /// One stored transcript. `text` is the cleaned/final version (what Copy and
 /// Save write); `rawText` is the pre-cleanup transcript kept separately so the
 /// original is never lost (Granola's raw-vs-enhanced split — see ROADMAP Phase B).
-struct Transcript: Identifiable, Equatable {
-    let id: UUID
-    let createdAt: Date
-    var source: TranscriptSource
-    var title: String
-    var text: String
-    var rawText: String
-    var fileName: String?
-    var sourcePath: String?
-    var durationSec: Double?
+public struct Transcript: Identifiable, Equatable {
+    public let id: UUID
+    public let createdAt: Date
+    public var source: TranscriptSource
+    public var title: String
+    public var text: String
+    public var rawText: String
+    public var fileName: String?
+    public var sourcePath: String?
+    public var durationSec: Double?
 
     /// On-device AI summary of `text`, generated on demand from the Studio
     /// Summary tab. `nil` until the user generates one. `actionItems` is the
     /// parallel list of extracted to-dos (empty when there are none), and
     /// `summaryGeneratedAt` timestamps the current summary (Regenerate replaces
     /// all three). Full version history is deferred — see CLAUDE.md.
-    var summary: String? = nil
-    var actionItems: [ActionItem] = []
-    var summaryGeneratedAt: Date? = nil
+    public var summary: String? = nil
+    public var actionItems: [ActionItem] = []
+    public var summaryGeneratedAt: Date? = nil
 
     /// Free-text notes the user writes themselves in the Studio Notes tab.
     /// Empty string = no notes. Independent of `summary` (AI) and `rawText`.
-    var notes: String = ""
+    public var notes: String = ""
 
     /// The transform style that shaped this dictation. `styleID` is the live link
     /// (the UI shows the style's *current* name, so a rename propagates to old
     /// tags); `styleName` is a snapshot fallback for when the style is later
     /// deleted. Both `nil` for Default clean-up / Off / file transcripts — so a
     /// tag shows only when a real style was applied.
-    var styleName: String? = nil
-    var styleID: String? = nil
+    public var styleName: String? = nil
+    public var styleID: String? = nil
 
     /// **Retired column — nothing reads or writes this** (2026-08-28). Pin was a
     /// second, "importance" lifecycle alongside stick; it was removed because it
@@ -87,7 +87,7 @@ struct Transcript: Identifiable, Equatable {
     /// retired column with a second meaning is precisely the confusion the
     /// pin/stick split was removed to end, and a rolled-back build would read
     /// these rows as pinned. `stuck` (v14) is its own column.
-    var pinned: Bool = false
+    public var pinned: Bool = false
 
     /// On screen as a sticky. Documents joined this lifecycle 2026-08-30 —
     /// Hendri's ruling that a document can be pinned, where "pin" is now the
@@ -95,16 +95,40 @@ struct Transcript: Identifiable, Equatable {
     /// (falling back to the transcript when none has been generated): a
     /// 40-minute transcript is unreadable in a small card, and the summary is
     /// the part worth having in front of you.
-    var stuck: Bool = false
+    public var stuck: Bool = false
+
+    public init(id: UUID, createdAt: Date, source: TranscriptSource, title: String, text: String, rawText: String,
+                fileName: String? = nil, sourcePath: String? = nil, durationSec: Double? = nil,
+                summary: String? = nil, actionItems: [ActionItem] = [], summaryGeneratedAt: Date? = nil,
+                notes: String = "", styleName: String? = nil, styleID: String? = nil,
+                pinned: Bool = false, stuck: Bool = false) {
+        self.id = id
+        self.createdAt = createdAt
+        self.source = source
+        self.title = title
+        self.text = text
+        self.rawText = rawText
+        self.fileName = fileName
+        self.sourcePath = sourcePath
+        self.durationSec = durationSec
+        self.summary = summary
+        self.actionItems = actionItems
+        self.summaryGeneratedAt = summaryGeneratedAt
+        self.notes = notes
+        self.styleName = styleName
+        self.styleID = styleID
+        self.pinned = pinned
+        self.stuck = stuck
+    }
 
     /// `m:ss` for a duration in seconds — the one place the app formats one.
-    static func durationString(_ seconds: Double) -> String {
+    public static func durationString(_ seconds: Double) -> String {
         let total = Int(seconds.rounded())
         return String(format: "%d:%02d", total / 60, total % 60)
     }
 
     /// Menu / list title, truncated for one-line display.
-    var menuTitle: String {
+    public var menuTitle: String {
         let base = title.isEmpty ? text : title
         let prefix = String(base.prefix(60))
         return base.count > 60 ? "\(prefix)…" : prefix
@@ -137,28 +161,28 @@ struct Transcript: Identifiable, Equatable {
 /// **Tasks and reminders were cut from the UI on 2026-07-23 and came back on
 /// 2026-11-19.** Their columns never left the table, so no row was lost in
 /// between. See the fields below and the CLAUDE.md tasks decision.
-struct Note: Identifiable, Equatable {
-    let id: UUID
-    let createdAt: Date
-    var modifiedAt: Date
-    var text: String
+public struct Note: Identifiable, Equatable {
+    public let id: UUID
+    public let createdAt: Date
+    public var modifiedAt: Date
+    public var text: String
     /// RTF encoding of the styled body — see `RichText`.
-    var richText: Data? = nil
+    public var richText: Data? = nil
     /// **Retired column: no feature reads it.** It is still carried through
     /// `addNote`, `updateNote` and the loader, so a row keeps whatever value an
     /// older build wrote (that is what "kept for rollback" needs). See the
     /// type doc.
-    var pinned: Bool = false
+    public var pinned: Bool = false
     /// On screen as a floating sticky right now — a note's only lifecycle.
-    var stuck: Bool = false
+    public var stuck: Bool = false
     /// Persisted sticky-panel origin (bottom-left, screen coordinates) and
     /// size (the sticky is user-resizable; nil = default size).
-    var pinX: Double? = nil
-    var pinY: Double? = nil
-    var pinW: Double? = nil
-    var pinH: Double? = nil
-    var sourceTranscriptID: UUID? = nil
-    var sourceActionItem: String? = nil
+    public var pinX: Double? = nil
+    public var pinY: Double? = nil
+    public var pinW: Double? = nil
+    public var pinH: Double? = nil
+    public var sourceTranscriptID: UUID? = nil
+    public var sourceActionItem: String? = nil
 
     // Tasks and reminders. Cut from the UI on 2026-07-23, back on 2026-11-19
     // as Hendri's own replacement for Apple Reminders. The first version is
@@ -167,25 +191,25 @@ struct Note: Identifiable, Equatable {
 
     /// A task rather than a plain note. Tasks have their own list and do not
     /// show on the Notes shelf.
-    var isTask: Bool = false
-    var done: Bool = false
-    var completedAt: Date? = nil
+    public var isTask: Bool = false
+    public var done: Bool = false
+    public var completedAt: Date? = nil
     /// When the task is due, which is also the moment it alerts. For a task
     /// due on a day with no time (`dueAllDay`), this is 09:00 that day, so
     /// "the alert time" never has to be worked out anywhere else.
-    var dueAt: Date? = nil
+    public var dueAt: Date? = nil
     /// Due on a day, no time spoken or chosen. Display only: show the day and
     /// leave the time off. See `dueAt` for when it alerts.
-    var dueAllDay: Bool = false
+    public var dueAllDay: Bool = false
     /// Set when the reminder for the current `dueAt` has alerted **on this
     /// device**. Device-local by design: each device alerts by itself, so this
     /// never syncs. Cleared whenever `dueAt` changes, which re-arms it.
-    var reminderFiredAt: Date? = nil
+    public var reminderFiredAt: Date? = nil
 
     /// A not-done task with a due time that has not alerted yet.
-    var hasArmedReminder: Bool { isTask && !done && dueAt != nil && reminderFiredAt == nil }
+    public var hasArmedReminder: Bool { isTask && !done && dueAt != nil && reminderFiredAt == nil }
 
-    init(id: UUID = UUID(), createdAt: Date = Date(), modifiedAt: Date = Date(), text: String) {
+    public init(id: UUID = UUID(), createdAt: Date = Date(), modifiedAt: Date = Date(), text: String) {
         self.id = id
         self.createdAt = createdAt
         self.modifiedAt = modifiedAt
@@ -195,24 +219,38 @@ struct Note: Identifiable, Equatable {
 
 /// Row counts per table: what a backup is verified against and what the
 /// Backup page shows.
-struct LibraryCounts: Equatable {
-    var transcripts = 0
-    var notes = 0
-    var dictionaryEntries = 0
-    var styles = 0
+public struct LibraryCounts: Equatable {
+    public init(transcripts: Int = 0, notes: Int = 0, dictionaryEntries: Int = 0, styles: Int = 0) {
+        self.transcripts = transcripts
+        self.notes = notes
+        self.dictionaryEntries = dictionaryEntries
+        self.styles = styles
+    }
+
+    public var transcripts = 0
+    public var notes = 0
+    public var dictionaryEntries = 0
+    public var styles = 0
 }
 
 /// What an import added. Rows already in the library are never touched, so
 /// these are additions only.
-struct MergeReport: Equatable {
-    var transcripts = 0
-    var notes = 0
-    var dictionaryEntries = 0
-    var styles = 0
-    var total: Int { transcripts + notes + dictionaryEntries + styles }
+public struct MergeReport: Equatable {
+    public init(transcripts: Int = 0, notes: Int = 0, dictionaryEntries: Int = 0, styles: Int = 0) {
+        self.transcripts = transcripts
+        self.notes = notes
+        self.dictionaryEntries = dictionaryEntries
+        self.styles = styles
+    }
+
+    public var transcripts = 0
+    public var notes = 0
+    public var dictionaryEntries = 0
+    public var styles = 0
+    public var total: Int { transcripts + notes + dictionaryEntries + styles }
 }
 
-enum LibraryBackupError: LocalizedError, Equatable {
+public enum LibraryBackupError: LocalizedError, Equatable {
     case noDatabase
     case copyFailed(String)
     case verificationFailed(String)
@@ -220,7 +258,7 @@ enum LibraryBackupError: LocalizedError, Equatable {
     case newerVersion
     case mergeFailed
 
-    var errorDescription: String? {
+    public var errorDescription: String? {
         switch self {
         case .noDatabase:
             return "The library is not open."
@@ -250,30 +288,30 @@ enum LibraryBackupError: LocalizedError, Equatable {
 /// (inserts are sub-millisecond) and publishes `transcripts` for SwiftUI. File
 /// transcription does its heavy work off-main and hops back here only to persist.
 @MainActor
-final class TranscriptStore: ObservableObject {
+public final class TranscriptStore: ObservableObject {
 
     /// Newest first. The single source of truth the UI binds to.
-    @Published private(set) var transcripts: [Transcript] = []
+    @Published public private(set) var transcripts: [Transcript] = []
 
     /// Personal Dictionary entries, in apply order (position ascending). The
     /// dictation / file / live-preview paths snapshot this on the main actor and
     /// pass it into the off-main `TranscriptPipeline`; Settings binds to it live.
-    @Published private(set) var dictionaryEntries: [DictionaryEntry] = []
+    @Published public private(set) var dictionaryEntries: [DictionaryEntry] = []
 
     /// User/seeded transform styles. The Styles UI binds to this live; the
     /// dictation path snapshots it to resolve the active/per-app style. The
     /// synthetic Off + Default clean-up entries are NOT in here (see `ActiveStyle`).
-    @Published private(set) var styles: [Style] = []
+    @Published public private(set) var styles: [Style] = []
 
     /// Notes/tasks/stickies, in position order (creation order; dense, like the
     /// dictionary). The Notes tab, sticky panels, and reminder scheduler all
     /// bind to this.
-    @Published private(set) var notes: [Note] = []
+    @Published public private(set) var notes: [Note] = []
 
     /// Styles in case-insensitive alphabetical order — the display order for the
     /// picker, the Styles list, and the menu-bar quick-pick. (Ordering is purely a
     /// display choice; the stored array is unordered as far as the UI is concerned.)
-    var stylesAlphabetical: [Style] {
+    public var stylesAlphabetical: [Style] {
         styles.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
@@ -286,7 +324,7 @@ final class TranscriptStore: ObservableObject {
 
     /// - Parameter path: on-disk DB location. Pass `":memory:"` (the default in
     ///   tests) for an ephemeral DB; production uses `defaultDatabaseURL`.
-    init(path: String) {
+    public init(path: String) {
         openDatabase(at: path)
         createSchema()
         migrateSchema()
@@ -296,22 +334,37 @@ final class TranscriptStore: ObservableObject {
         reloadNotesTable()
     }
 
-    /// Production store at Application Support/Shhhcribble/transcripts.sqlite,
-    /// migrating any legacy UserDefaults history on first run.
-    static func makeDefault() -> TranscriptStore {
-        let store = TranscriptStore(path: defaultDatabaseURL().path)
-        store.migrateLegacyHistoryIfNeeded()
-        store.migrateLegacyDictionaryIfNeeded()
-        store.migrateTranscriptNotesIfNeeded()
+    /// The app's library, opened and brought up to date.
+    ///
+    /// - `url`: where the database lives. The Mac uses Application Support;
+    ///   the iPhone app passes a path in its own container.
+    /// - `runLegacyMacMigrations`: the one-shot imports of data that only ever
+    ///   existed on a Mac (the pre-SQLite history and dictionary in
+    ///   UserDefaults, per-transcript notes, the two built-in style rewrites).
+    ///   The iPhone app passes `false`: it has none of that, and starts from
+    ///   an empty file that the schema ladder takes straight to current.
+    ///
+    /// Seeding (example dictionary, built-in styles) and the built-in prompt
+    /// sync run on every platform.
+    public static func makeDefault(at url: URL? = nil,
+                                   runLegacyMacMigrations: Bool = true) -> TranscriptStore {
+        let store = TranscriptStore(path: (url ?? defaultDatabaseURL()).path)
+        if runLegacyMacMigrations {
+            store.migrateLegacyHistoryIfNeeded()
+            store.migrateLegacyDictionaryIfNeeded()
+            store.migrateTranscriptNotesIfNeeded()
+        }
         store.seedExampleDictionaryIfNeeded()
         store.seedBuiltInStylesIfNeeded()
-        store.refreshBuiltInStylePromptsIfNeeded()
-        store.migrateBuiltInStylesV3IfNeeded()
+        if runLegacyMacMigrations {
+            store.refreshBuiltInStylePromptsIfNeeded()
+            store.migrateBuiltInStylesV3IfNeeded()
+        }
         store.syncBuiltInStylePromptsIfChanged()
         return store
     }
 
-    static func defaultDatabaseURL() -> URL {
+    public static func defaultDatabaseURL() -> URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
         let dir = base.appendingPathComponent("Shhhcribble", isDirectory: true)
@@ -326,7 +379,7 @@ final class TranscriptStore: ObservableObject {
     // MARK: - Public API
 
     /// Insert a new transcript at the top and persist it.
-    func add(_ t: Transcript) {
+    public func add(_ t: Transcript) {
         guard insert(t) else { return }
         transcripts.insert(t, at: 0)
     }
@@ -334,7 +387,7 @@ final class TranscriptStore: ObservableObject {
     /// Convenience for the dictation path: build a `.dictation` transcript from
     /// cleaned + raw text and store it. Returns the stored record.
     @discardableResult
-    func addDictation(text: String, rawText: String, styleName: String? = nil, styleID: String? = nil, date: Date = Date()) -> Transcript {
+    public func addDictation(text: String, rawText: String, styleName: String? = nil, styleID: String? = nil, date: Date = Date()) -> Transcript {
         var t = Transcript(
             id: UUID(), createdAt: date, source: .dictation,
             title: Self.title(from: text), text: text, rawText: rawText,
@@ -346,14 +399,14 @@ final class TranscriptStore: ObservableObject {
         return t
     }
 
-    func delete(_ id: UUID) {
+    public func delete(_ id: UUID) {
         exec("DELETE FROM transcripts WHERE id = ?;") { stmt in
             sqlite3_bind_text(stmt, 1, id.uuidString, -1, Self.SQLITE_TRANSIENT)
         }
         transcripts.removeAll { $0.id == id }
     }
 
-    func clearAll() {
+    public func clearAll() {
         exec("DELETE FROM transcripts;", bind: nil)
         transcripts.removeAll()
     }
@@ -361,7 +414,7 @@ final class TranscriptStore: ObservableObject {
     /// Persist a generated (or regenerated) summary + action items for a
     /// transcript and update the in-memory copy so the UI refreshes. No-op if the
     /// id isn't found.
-    func updateSummary(id: UUID, summary: String, actionItems: [ActionItem], generatedAt: Date = Date()) {
+    public func updateSummary(id: UUID, summary: String, actionItems: [ActionItem], generatedAt: Date = Date()) {
         guard let idx = transcripts.firstIndex(where: { $0.id == id }) else { return }
         exec("UPDATE transcripts SET summary = ?, actionItems = ?, summaryGeneratedAt = ? WHERE id = ?;") { stmt in
             sqlite3_bind_text(stmt, 1, summary, -1, Self.SQLITE_TRANSIENT)
@@ -376,7 +429,7 @@ final class TranscriptStore: ObservableObject {
 
     /// Persist the user's free-text notes for a transcript and update the
     /// in-memory copy so the UI refreshes. No-op if the id isn't found.
-    func updateNotes(id: UUID, notes: String) {
+    public func updateNotes(id: UUID, notes: String) {
         guard let idx = transcripts.firstIndex(where: { $0.id == id }) else { return }
         exec("UPDATE transcripts SET notes = ? WHERE id = ?;") { stmt in
             self.bindOptionalText(stmt, 1, notes.isEmpty ? nil : notes)
@@ -395,7 +448,7 @@ final class TranscriptStore: ObservableObject {
 
     /// Append a new entry at the end of the list. Guards the INSERT before the
     /// in-memory mutation so we never show a row the DB doesn't have.
-    func addDictionaryEntry(_ entry: DictionaryEntry) {
+    public func addDictionaryEntry(_ entry: DictionaryEntry) {
         let position = dictionaryEntries.count
         guard exec("""
         INSERT INTO dictionary_entries (id, phrase, replacement, caseSensitive, position)
@@ -413,7 +466,7 @@ final class TranscriptStore: ObservableObject {
     /// Bulk-append entries in order (the "paste a word list" import). Each goes
     /// through `addDictionaryEntry`, so positions stay dense and the `@Published`
     /// array updates per row.
-    func addDictionaryEntries(_ entries: [DictionaryEntry]) {
+    public func addDictionaryEntries(_ entries: [DictionaryEntry]) {
         for entry in entries { addDictionaryEntry(entry) }
     }
 
@@ -425,7 +478,7 @@ final class TranscriptStore: ObservableObject {
     /// own entries and nothing is re-seeded after they delete the examples. These
     /// are ordinary entries — real mis-hearings the model tends to produce, plus a
     /// couple of names — meant to be edited or removed freely.
-    func seedExampleDictionaryIfNeeded() {
+    public func seedExampleDictionaryIfNeeded() {
         let defaults = UserDefaults.standard
         guard !defaults.bool(forKey: Self.dictionarySeedFlagKey) else { return }
         guard db != nil else { return }   // DB not open — retry next launch
@@ -447,7 +500,7 @@ final class TranscriptStore: ObservableObject {
     }
 
     /// Update an existing entry's editable fields (id + position unchanged).
-    func updateDictionaryEntry(id: UUID, phrase: String, replacement: String, caseSensitive: Bool) {
+    public func updateDictionaryEntry(id: UUID, phrase: String, replacement: String, caseSensitive: Bool) {
         guard let idx = dictionaryEntries.firstIndex(where: { $0.id == id }) else { return }
         exec("UPDATE dictionary_entries SET phrase = ?, replacement = ?, caseSensitive = ? WHERE id = ?;") { stmt in
             sqlite3_bind_text(stmt, 1, phrase, -1, Self.SQLITE_TRANSIENT)
@@ -462,7 +515,7 @@ final class TranscriptStore: ObservableObject {
 
     /// Delete an entry, then renumber the remaining rows so positions stay a
     /// dense 0..<count sequence (no gaps).
-    func deleteDictionaryEntry(id: UUID) {
+    public func deleteDictionaryEntry(id: UUID) {
         guard let idx = dictionaryEntries.firstIndex(where: { $0.id == id }) else { return }
         exec("DELETE FROM dictionary_entries WHERE id = ?;") { stmt in
             sqlite3_bind_text(stmt, 1, id.uuidString, -1, Self.SQLITE_TRANSIENT)
@@ -473,7 +526,7 @@ final class TranscriptStore: ObservableObject {
 
     /// Move an entry up (`offset == -1`) or down (`offset == +1`), matching the
     /// Settings up/down buttons. No-op if the target index is out of range.
-    func moveDictionaryEntry(at index: Int, by offset: Int) {
+    public func moveDictionaryEntry(at index: Int, by offset: Int) {
         let target = index + offset
         guard dictionaryEntries.indices.contains(index),
               dictionaryEntries.indices.contains(target) else { return }
@@ -507,7 +560,7 @@ final class TranscriptStore: ObservableObject {
     // array. Only difference is `activationApps`, serialized as a JSON string.
 
     /// Append a new style at the end of the list.
-    func addStyle(_ style: Style) {
+    public func addStyle(_ style: Style) {
         let position = styles.count
         guard exec("""
         INSERT INTO styles (id, name, prompt, activationApps, isBuiltIn, position, guardProfile)
@@ -525,7 +578,7 @@ final class TranscriptStore: ObservableObject {
     }
 
     /// Update an existing style's editable fields (id + position unchanged).
-    func updateStyle(id: UUID, name: String, prompt: String, activationApps: [String]) {
+    public func updateStyle(id: UUID, name: String, prompt: String, activationApps: [String]) {
         guard let idx = styles.firstIndex(where: { $0.id == id }) else { return }
         exec("UPDATE styles SET name = ?, prompt = ?, activationApps = ? WHERE id = ?;") { stmt in
             sqlite3_bind_text(stmt, 1, name, -1, Self.SQLITE_TRANSIENT)
@@ -539,7 +592,7 @@ final class TranscriptStore: ObservableObject {
     }
 
     /// Delete a style, then renumber remaining rows so positions stay dense.
-    func deleteStyle(id: UUID) {
+    public func deleteStyle(id: UUID) {
         guard let idx = styles.firstIndex(where: { $0.id == id }) else { return }
         exec("DELETE FROM styles WHERE id = ?;") { stmt in
             sqlite3_bind_text(stmt, 1, id.uuidString, -1, Self.SQLITE_TRANSIENT)
@@ -549,7 +602,7 @@ final class TranscriptStore: ObservableObject {
     }
 
     /// Move a style up (`offset == -1`) or down (`offset == +1`).
-    func moveStyle(at index: Int, by offset: Int) {
+    public func moveStyle(at index: Int, by offset: Int) {
         let target = index + offset
         guard styles.indices.contains(index), styles.indices.contains(target) else { return }
         styles.swapAt(index, target)
@@ -578,7 +631,7 @@ final class TranscriptStore: ObservableObject {
     /// user keeps their own styles and nothing is re-seeded after they delete a
     /// preset. Presets are ordinary rows (`isBuiltIn = true`) — fully editable
     /// and deletable. Prompts frame the transcript as content to reformat.
-    func seedBuiltInStylesIfNeeded() {
+    public func seedBuiltInStylesIfNeeded() {
         let defaults = UserDefaults.standard
         guard !defaults.bool(forKey: Self.stylesSeedFlagKey) else { return }
         guard db != nil else { return }   // DB not open — retry next launch
@@ -600,7 +653,7 @@ final class TranscriptStore: ObservableObject {
     /// disturbing positions, activation apps, or the user's own custom styles
     /// (only `isBuiltIn` rows are touched). Runs once (flag); a fresh seed already
     /// has the latest text, so this is then a no-op.
-    func refreshBuiltInStylePromptsIfNeeded() {
+    public func refreshBuiltInStylePromptsIfNeeded() {
         let defaults = UserDefaults.standard
         guard !defaults.bool(forKey: Self.stylesPromptRefreshFlagKey) else { return }
         guard db != nil else { return }
@@ -646,7 +699,7 @@ final class TranscriptStore: ObservableObject {
     /// Only `isBuiltIn` rows are touched, so a user's own styles and their
     /// positions and activation apps are untouched. A preset the user deleted
     /// stays deleted (nothing here inserts by name except `stylesV3NewPresets`).
-    func migrateBuiltInStylesV3IfNeeded() {
+    public func migrateBuiltInStylesV3IfNeeded() {
         let defaults = UserDefaults.standard
         guard !defaults.bool(forKey: Self.stylesV3FlagKey) else { return }
         guard db != nil else { return }
@@ -716,7 +769,7 @@ final class TranscriptStore: ObservableObject {
     /// user who edits a *preset* loses that edit when we ship a new version of it.
     /// That was already true of V2 and V3. A style they authored themselves is
     /// never touched, which is the case that matters.
-    func syncBuiltInStylePromptsIfChanged() {
+    public func syncBuiltInStylePromptsIfChanged() {
         guard db != nil, schemaIsCurrent else { return }
         let fingerprint = Self.presetFingerprint()
         let defaults = UserDefaults.standard
@@ -749,7 +802,7 @@ final class TranscriptStore: ObservableObject {
     /// a fingerprint built from it differs on every launch — the sync would run
     /// forever, re-applying preset text over any edit each time the app started.
     /// This has to be deterministic across processes and across releases.
-    static func presetFingerprint() -> String {
+    public static func presetFingerprint() -> String {
         var hash: UInt64 = 0xcbf2_9ce4_8422_2325          // FNV-1a 64-bit offset basis
         var bytes = 0
         for preset in Style.seededPresets {
@@ -770,7 +823,7 @@ final class TranscriptStore: ObservableObject {
     // Dates are stored as epoch REALs, matching the transcripts table.
 
     /// Append a new note at the end of the list.
-    func addNote(_ note: Note) {
+    public func addNote(_ note: Note) {
         let position = notes.count
         guard exec("""
         INSERT INTO notes
@@ -808,7 +861,7 @@ final class TranscriptStore: ObservableObject {
     /// Notes tab, stickies, check-offs, and the reminder scheduler — a whole-row
     /// update is simpler and safer here than per-field variants, because callers
     /// hold a full `Note` value anyway.
-    func updateNote(_ note: Note, modifiedAt: Date = Date()) {
+    public func updateNote(_ note: Note, modifiedAt: Date = Date()) {
         guard let idx = notes.firstIndex(where: { $0.id == note.id }) else { return }
         var updated = note
         updated.modifiedAt = modifiedAt
@@ -854,12 +907,12 @@ final class TranscriptStore: ObservableObject {
 
     /// Tasks in the order they were made. The shelf and the task list both
     /// start from here and from its opposite.
-    var tasks: [Note] { notes.filter(\.isTask) }
+    public var tasks: [Note] { notes.filter(\.isTask) }
 
     /// Add a task. `dueAt` is the alert moment; see `Note.dueAt` for a day
     /// with no time.
     @discardableResult
-    func addTask(text: String, dueAt: Date? = nil, dueAllDay: Bool = false) -> Note {
+    public func addTask(text: String, dueAt: Date? = nil, dueAllDay: Bool = false) -> Note {
         var note = Note(text: text)
         note.isTask = true
         note.dueAt = dueAt
@@ -871,7 +924,7 @@ final class TranscriptStore: ObservableObject {
     /// Check a task off, or un-check it. Un-checking leaves `reminderFiredAt`
     /// alone, so a task that already alerted does not alert again just for
     /// being un-checked; give it a new time for that.
-    func toggleNoteDone(id: UUID, now: Date = Date()) {
+    public func toggleNoteDone(id: UUID, now: Date = Date()) {
         guard var note = notes.first(where: { $0.id == id }), note.isTask else { return }
         note.done.toggle()
         note.completedAt = note.done ? now : nil
@@ -879,7 +932,7 @@ final class TranscriptStore: ObservableObject {
     }
 
     /// Set or clear a task's due time. **A new time re-arms the reminder.**
-    func setNoteDue(id: UUID, dueAt: Date?, allDay: Bool = false, now: Date = Date()) {
+    public func setNoteDue(id: UUID, dueAt: Date?, allDay: Bool = false, now: Date = Date()) {
         guard var note = notes.first(where: { $0.id == id }) else { return }
         note.dueAt = dueAt
         note.dueAllDay = dueAt != nil && allDay
@@ -889,7 +942,7 @@ final class TranscriptStore: ObservableObject {
 
     /// Turn a note into a task or back. Turning a task back into a note
     /// clears everything that only a task has.
-    func setNoteIsTask(id: UUID, isTask: Bool, now: Date = Date()) {
+    public func setNoteIsTask(id: UUID, isTask: Bool, now: Date = Date()) {
         guard var note = notes.first(where: { $0.id == id }), note.isTask != isTask else { return }
         note.isTask = isTask
         if !isTask {
@@ -904,7 +957,7 @@ final class TranscriptStore: ObservableObject {
 
     /// Record that the reminder for the current due time has alerted here.
     /// Not an edit: `modifiedAt` is kept.
-    func markNoteReminderFired(id: UUID, at date: Date = Date()) {
+    public func markNoteReminderFired(id: UUID, at date: Date = Date()) {
         guard var note = notes.first(where: { $0.id == id }) else { return }
         note.reminderFiredAt = date
         updateNote(note, modifiedAt: note.modifiedAt)
@@ -912,7 +965,7 @@ final class TranscriptStore: ObservableObject {
 
     /// Snooze: move the due time and re-arm. Not an edit to what the task
     /// says, so `modifiedAt` is kept. A snoozed all-day task now has a time.
-    func snoozeNote(id: UUID, until date: Date) {
+    public func snoozeNote(id: UUID, until date: Date) {
         guard var note = notes.first(where: { $0.id == id }) else { return }
         note.dueAt = date
         note.dueAllDay = false
@@ -921,7 +974,7 @@ final class TranscriptStore: ObservableObject {
     }
 
     /// Delete a note, then renumber remaining rows so positions stay dense.
-    func deleteNote(id: UUID) {
+    public func deleteNote(id: UUID) {
         guard let idx = notes.firstIndex(where: { $0.id == id }) else { return }
         exec("DELETE FROM notes WHERE id = ?;") { stmt in
             sqlite3_bind_text(stmt, 1, id.uuidString, -1, Self.SQLITE_TRANSIENT)
@@ -943,7 +996,7 @@ final class TranscriptStore: ObservableObject {
     /// `modifiedAt` is preserved: putting a note on screen is not a change to
     /// what it says, and bumping it would label an untouched note "Edited" and
     /// reorder it in the list (`updateNotePinFrame` does the same).
-    func setNoteStuck(id: UUID, stuck: Bool, origin: CGPoint? = nil) {
+    public func setNoteStuck(id: UUID, stuck: Bool, origin: CGPoint? = nil) {
         guard var note = notes.first(where: { $0.id == id }) else { return }
         note.stuck = stuck
         if let origin {
@@ -963,7 +1016,7 @@ final class TranscriptStore: ObservableObject {
     ///
     /// Unlike a note there is no origin to carry: a document has never had the
     /// legacy `pinX`/`pinY` columns, and placement is the panel's job anyway.
-    func setTranscriptStuck(id: UUID, stuck: Bool) {
+    public func setTranscriptStuck(id: UUID, stuck: Bool) {
         guard let index = transcripts.firstIndex(where: { $0.id == id }) else { return }
         guard exec("UPDATE transcripts SET stuck = ? WHERE id = ?;", bind: { stmt in
             sqlite3_bind_int(stmt, 1, stuck ? 1 : 0)
@@ -977,7 +1030,7 @@ final class TranscriptStore: ObservableObject {
 
     /// Documents currently on screen, newest first. Notes have `stuckNotes`;
     /// the sticky panel consumes both through `stuckItemsInTabOrder`.
-    var stuckDocuments: [Transcript] {
+    public var stuckDocuments: [Transcript] {
         transcripts.filter { $0.stuck && $0.source.isDocument }
             .sorted { $0.createdAt > $1.createdAt }
     }
@@ -989,7 +1042,7 @@ final class TranscriptStore: ObservableObject {
     /// two kinds have to interleave. It is deliberately **not** recency:
     /// `modifiedAt` changes on every keystroke, so recency-ordered tabs would
     /// reshuffle under the pointer mid-sentence. `createdAt` never moves.
-    var stuckItemsInTabOrder: [StickyItem] {
+    public var stuckItemsInTabOrder: [StickyItem] {
         let items = stuckNotesInTabOrder.map(StickyItem.note)
             + stuckDocuments.map(StickyItem.document)
         return items.sorted {
@@ -1003,7 +1056,7 @@ final class TranscriptStore: ObservableObject {
     /// Persist a sticky's dragged/resized frame without touching `modifiedAt`
     /// semantics elsewhere (it's still an update; frame moves aren't edits
     /// worth surfacing, but the single write path keeps the code simple).
-    func updateNotePinFrame(id: UUID, frame: CGRect) {
+    public func updateNotePinFrame(id: UUID, frame: CGRect) {
         guard var note = notes.first(where: { $0.id == id }) else { return }
         note.pinX = frame.origin.x
         note.pinY = frame.origin.y
@@ -1015,7 +1068,7 @@ final class TranscriptStore: ObservableObject {
     /// The note previously added from this transcript action item, if any.
     /// Matches on the *verbatim* item string captured at the time, so the link
     /// survives later edits of the note's own `text`.
-    func noteForActionItem(transcriptID: UUID, item: String) -> Note? {
+    public func noteForActionItem(transcriptID: UUID, item: String) -> Note? {
         notes.first { $0.sourceTranscriptID == transcriptID && $0.sourceActionItem == item }
     }
 
@@ -1027,7 +1080,7 @@ final class TranscriptStore: ObservableObject {
     /// different notes from. It's linked back by `sourceTranscriptID` all the
     /// same, so the note can say where its text came from.
     @discardableResult
-    func addNoteFromDictation(_ transcript: Transcript) -> Note {
+    public func addNoteFromDictation(_ transcript: Transcript) -> Note {
         var note = Note(text: transcript.text)
         note.sourceTranscriptID = transcript.id
         addNote(note)
@@ -1037,7 +1090,7 @@ final class TranscriptStore: ObservableObject {
     /// Add a transcript action item to Notes. Idempotent: if the item was
     /// already added, returns the existing note untouched.
     @discardableResult
-    func promoteActionItem(transcriptID: UUID, item: String) -> Note {
+    public func promoteActionItem(transcriptID: UUID, item: String) -> Note {
         if let existing = noteForActionItem(transcriptID: transcriptID, item: item) {
             return existing
         }
@@ -1068,7 +1121,7 @@ final class TranscriptStore: ObservableObject {
     /// `notes` is deliberately **not** searched: per-transcript notes moved out
     /// into the Notes module (which has its own search), so matching a
     /// transcript on text the reader no longer shows would be a dead end.
-    func matching(_ query: String) -> [Transcript] {
+    public func matching(_ query: String) -> [Transcript] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return transcripts }
         let needle = q.lowercased()
@@ -1082,14 +1135,14 @@ final class TranscriptStore: ObservableObject {
     /// dictations that pass through the day stream. One tested place, rather
     /// than a predicate spread across the views: a new long-form source joins
     /// the shelf by flipping `TranscriptSource.isDocument`.
-    func documents(matching query: String) -> [Transcript] {
+    public func documents(matching query: String) -> [Transcript] {
         matching(query).filter(\.source.isDocument)
     }
 
     /// Notes matching a query, newest first — the written half of the shelf.
     /// Lifted out of the view so both halves of the merged list apply their
     /// predicate in the same tested place.
-    func notes(matching query: String) -> [Note] {
+    public func notes(matching query: String) -> [Note] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let ordered = notes.sorted { $0.createdAt > $1.createdAt }
         guard !q.isEmpty else { return ordered }
@@ -1103,7 +1156,7 @@ final class TranscriptStore: ObservableObject {
     /// from `NotesLibrary.partitioned`, over the merged shelf, in date order.
     /// This is the recency-ordered view, used for the legacy panel-placement
     /// lookup and by tests.
-    var stuckNotes: [Note] { Self.byRecency(notes.filter(\.stuck)) }
+    public var stuckNotes: [Note] { Self.byRecency(notes.filter(\.stuck)) }
 
     /// The same notes, in **stable tab order** for the sticky panel — creation
     /// order, which is what `notes` already carries (`position` is dense and
@@ -1115,7 +1168,7 @@ final class TranscriptStore: ObservableObject {
     /// were editing would jump to the front. Tabs must not move. New tabs
     /// therefore append on the right, which is also what every tabbed interface
     /// does.
-    var stuckNotesInTabOrder: [Note] { notes.filter(\.stuck) }
+    public var stuckNotesInTabOrder: [Note] { notes.filter(\.stuck) }
 
     /// Tie-break on id: `sorted(by:)` isn't stable, so equal timestamps could
     /// otherwise reorder between renders and churn `ForEach` identity.
@@ -1124,7 +1177,7 @@ final class TranscriptStore: ObservableObject {
     }
 
     /// First ~60 chars of the first line, for use as a dictation title.
-    static func title(from text: String) -> String {
+    public static func title(from text: String) -> String {
         let firstLine = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? text
         let trimmed = firstLine.trimmingCharacters(in: .whitespaces)
         let prefix = String(trimmed.prefix(60))
@@ -1138,7 +1191,7 @@ final class TranscriptStore: ObservableObject {
     /// One-shot import of the legacy `transcriptionHistory` UserDefaults JSON
     /// (`[{text,date}]`) into the DB as `.dictation` rows. The old key is left
     /// in place (harmless) so a rollback build still finds its history.
-    func migrateLegacyHistoryIfNeeded() {
+    public func migrateLegacyHistoryIfNeeded() {
         let defaults = UserDefaults.standard
         guard !defaults.bool(forKey: Self.migrationFlagKey) else { return }
         // If the DB failed to open, don't mark migrated — retry next launch so
@@ -1167,8 +1220,8 @@ final class TranscriptStore: ObservableObject {
     }
 
     private struct LegacyEntry: Codable {
-        let text: String
-        let date: Date
+        public let text: String
+        public let date: Date
     }
 
     private static let transcriptNotesMigrationFlagKey = "didMigrateTranscriptNotesToNotes"
@@ -1183,7 +1236,7 @@ final class TranscriptStore: ObservableObject {
     /// discipline as the legacy UserDefaults keys, and it's what makes a
     /// re-run harmless: the flag plus the `sourceActionItem` sentinel below
     /// keep an interrupted-then-retried migration from duplicating rows.
-    func migrateTranscriptNotesIfNeeded() {
+    public func migrateTranscriptNotesIfNeeded() {
         let defaults = UserDefaults.standard
         guard !defaults.bool(forKey: Self.transcriptNotesMigrationFlagKey) else { return }
         guard db != nil else { return }   // DB not open — retry next launch
@@ -1222,7 +1275,7 @@ final class TranscriptStore: ObservableObject {
     /// import would hit PRIMARY KEY conflicts. Clearing the table (+ the in-memory
     /// array) first makes a retry start clean — safe because this only runs before
     /// the dictionary is ever used.
-    func migrateLegacyDictionaryIfNeeded() {
+    public func migrateLegacyDictionaryIfNeeded() {
         let defaults = UserDefaults.standard
         guard !defaults.bool(forKey: Self.dictionaryMigrationFlagKey) else { return }
         // If the DB failed to open, don't mark migrated — retry next launch.
@@ -1362,7 +1415,7 @@ final class TranscriptStore: ObservableObject {
     /// The version `migrateSchema` brings a DB up to. The loaders name columns
     /// from this version, so anything short of it means the loaded arrays can't
     /// be trusted — see `schemaIsCurrent`.
-    static let latestSchemaVersion: Int32 = 15
+    public static let latestSchemaVersion: Int32 = 15
 
     /// False when a migration step failed and the DB is behind
     /// `latestSchemaVersion`. **Every one-shot migration guards on this**: they
@@ -1371,7 +1424,7 @@ final class TranscriptStore: ObservableObject {
     /// rows), and then set a UserDefaults flag that never runs again — so
     /// running one against an unloaded store would permanently skip real work
     /// (a user's per-transcript notes, say) while reporting success.
-    private(set) var schemaIsCurrent = false
+    public private(set) var schemaIsCurrent = false
 
     private func migrateSchema() {
         guard db != nil else { return }
@@ -1799,7 +1852,7 @@ final class TranscriptStore: ObservableObject {
     /// Row counts straight from the database, not from the published arrays.
     /// Those are empty when a migration left the schema behind, and a backup
     /// checked against empty arrays would "verify" a copy of nothing.
-    func liveCounts() -> LibraryCounts {
+    public func liveCounts() -> LibraryCounts {
         var counts = LibraryCounts()
         forEachRow("SELECT COUNT(*) FROM transcripts;") { counts.transcripts = Int(sqlite3_column_int64($0, 0)) }
         forEachRow("SELECT COUNT(*) FROM notes;") { counts.notes = Int(sqlite3_column_int64($0, 0)) }
@@ -1817,7 +1870,7 @@ final class TranscriptStore: ObservableObject {
     /// then row counts equal to the live library) and only then moved into
     /// place, so the folder never holds a file that has not passed.
     @discardableResult
-    func backup(to destination: URL) throws -> LibraryCounts {
+    public func backup(to destination: URL) throws -> LibraryCounts {
         guard let db else { throw LibraryBackupError.noDatabase }
         let fm = FileManager.default
         let partial = destination.appendingPathExtension("partial")
@@ -1871,7 +1924,7 @@ final class TranscriptStore: ObservableObject {
 
     /// Open a library file read-only, run SQLite's integrity check, and count
     /// its rows. Throws when the file is not a healthy Shhhcribble library.
-    nonisolated static func verifiedCounts(at url: URL) throws -> LibraryCounts {
+    public nonisolated static func verifiedCounts(at url: URL) throws -> LibraryCounts {
         var handle: OpaquePointer?
         guard sqlite3_open_v2(url.path, &handle, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else {
             sqlite3_close(handle)
@@ -1911,7 +1964,7 @@ final class TranscriptStore: ObservableObject {
     ///   entry or style that matches one already here by content is skipped, so
     ///   the seeded examples do not double.
     @discardableResult
-    func mergeLibrary(from source: URL) throws -> MergeReport {
+    public func mergeLibrary(from source: URL) throws -> MergeReport {
         guard db != nil, schemaIsCurrent else { throw LibraryBackupError.noDatabase }
         let fm = FileManager.default
         let tempDir = fm.temporaryDirectory
@@ -2046,7 +2099,7 @@ final class TranscriptStore: ObservableObject {
 
     /// `PRAGMA user_version` of a library file, after checking it is an SQLite
     /// database that has a `transcripts` table at all.
-    nonisolated static func schemaVersion(at url: URL) throws -> Int32 {
+    public nonisolated static func schemaVersion(at url: URL) throws -> Int32 {
         var handle: OpaquePointer?
         guard sqlite3_open_v2(url.path, &handle, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else {
             sqlite3_close(handle)

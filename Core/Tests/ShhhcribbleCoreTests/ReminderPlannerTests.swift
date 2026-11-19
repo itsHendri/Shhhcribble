@@ -1,5 +1,5 @@
 import XCTest
-@testable import Shhhcribble
+@testable import ShhhcribbleCore
 
 /// Pure-logic tests for the reminder fire/skip rules (`ReminderPlanner`) —
 /// the decision core of `ReminderScheduler`, tested without timers or a store.

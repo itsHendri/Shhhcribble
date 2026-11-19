@@ -1,4 +1,5 @@
 import XCTest
+import ShhhcribbleCore
 @testable import Shhhcribble
 
 /// Guards the Studio's locked information architecture.

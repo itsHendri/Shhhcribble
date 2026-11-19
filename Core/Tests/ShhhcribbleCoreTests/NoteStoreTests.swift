@@ -1,6 +1,6 @@
 import XCTest
+@testable import ShhhcribbleCore
 import SQLite3
-@testable import Shhhcribble
 
 /// Tests for the `notes` table CRUD (Notes module). In-memory DB for pure
 /// CRUD; a temp file for persistence round-trips and migrations.

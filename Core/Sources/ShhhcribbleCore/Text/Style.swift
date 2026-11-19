@@ -10,25 +10,25 @@ import Foundation
 /// restructure words (unlike the faithful default clean-up, which is not a
 /// `Style` at all — see `ActiveStyle`). Because transforms legitimately rewrite,
 /// their output is guarded by the lighter `StyleGuard` rather than `CleanupGuard`.
-struct Style: Codable, Identifiable, Equatable {
-    var id = UUID()
-    var name: String
+public struct Style: Codable, Identifiable, Equatable {
+    public var id = UUID()
+    public var name: String
     /// The tone/transform instruction handed to the model (as data-framed
     /// instructions, never obeyed literally — see `TranscriptCleaner.transform`).
-    var prompt: String
+    public var prompt: String
     /// Bundle IDs of apps that auto-select this style when frontmost during
     /// dictation (empty = manual selection only). See `StyleResolver`.
-    var activationApps: [String] = []
+    public var activationApps: [String] = []
     /// Seeded preset (`true`) vs. user-authored (`false`). Presets are still
     /// fully editable and deletable; this only distinguishes their origin.
-    var isBuiltIn: Bool = false
+    public var isBuiltIn: Bool = false
     /// Which faithfulness check guards this style's output. **Code-owned** — set
     /// only here in `seededPresets`, never written by `updateStyle`, and with no
     /// UI, so a user-authored style always gets the strict default. See
     /// `StyleGuard.Profile`.
-    var guardProfile: StyleGuard.Profile = .reshape
+    public var guardProfile: StyleGuard.Profile = .reshape
 
-    init(id: UUID = UUID(),
+    public init(id: UUID = UUID(),
          name: String,
          prompt: String,
          activationApps: [String] = [],
@@ -63,7 +63,7 @@ struct Style: Codable, Identifiable, Equatable {
     /// style it belongs here. Keep each prompt to roughly 3–6 lines, and check
     /// the directive count the bench prints (`Testing/prompts/README.md`) before
     /// concluding that a wording change is what fixed or broke something.
-    static let seededPresets: [Style] = [
+    public static let seededPresets: [Style] = [
         Style(
             name: "Email",
             prompt: """
@@ -188,7 +188,7 @@ struct Style: Codable, Identifiable, Equatable {
     // Tolerant decoding — synthesized Codable ignores property defaults, so a
     // stored row missing `id`/`activationApps`/`isBuiltIn` would otherwise fail
     // to decode. Decode optionals with defaults instead (mirrors DictionaryEntry).
-    init(from decoder: Decoder) throws {
+    public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id             = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
         name           = try c.decode(String.self, forKey: .name)
@@ -207,7 +207,7 @@ struct Style: Codable, Identifiable, Equatable {
 /// app). The pipeline switches on this; the picker/menu present it. Only the
 /// `.custom` case carries a stored `Style` — `.off` and `.defaultCleanup` are
 /// synthetic, always-present entries that are never stored in SQLite.
-enum ActiveStyle: Equatable {
+public enum ActiveStyle: Equatable {
     /// No AI: raw transcript + the always-on `FillerWordFilter` floor.
     case off
     /// Today's faithful cleaner (unchanged `TranscriptCleaner.clean` + the strong
@@ -217,7 +217,7 @@ enum ActiveStyle: Equatable {
     case custom(Style)
 
     /// Stable id used in UserDefaults and the picker/menu tags.
-    var id: String {
+    public var id: String {
         switch self {
         case .off:            return Self.offID
         case .defaultCleanup: return Self.defaultCleanupID
@@ -225,6 +225,6 @@ enum ActiveStyle: Equatable {
         }
     }
 
-    static let offID = "off"
-    static let defaultCleanupID = "default-cleanup"
+    public static let offID = "off"
+    public static let defaultCleanupID = "default-cleanup"
 }

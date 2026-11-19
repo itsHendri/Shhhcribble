@@ -8,23 +8,23 @@ extension Transcript {
     /// app already draws internally: a **document** is long-form material you
     /// keep, so it anchors, while a **dictation** passes through. That's a
     /// rendering difference, not a data one.
-    var isAnchored: Bool { source.isDocument }
+    public var isAnchored: Bool { source.isDocument }
 
     /// The type pill on an anchored card. `nil` for a dictation, which doesn't
     /// need to announce itself as one.
-    var typeLabel: String? { source.isDocument ? "Document" : nil }
+    public var typeLabel: String? { source.isDocument ? "Document" : nil }
 }
 
 /// How recently something happened, coarsened into the headings a list uses.
 ///
 /// A list of fifty notes sorted by date reads as one undifferentiated column;
 /// these headings are what turn it back into "this week" and "a while ago".
-enum RecencyGroup: String, CaseIterable, Identifiable {
+public enum RecencyGroup: String, CaseIterable, Identifiable {
     case today, yesterday, earlierThisWeek, earlierThisMonth, older
 
-    var id: String { rawValue }
+    public var id: String { rawValue }
 
-    var title: String {
+    public var title: String {
         switch self {
         case .today:            return "Today"
         case .yesterday:        return "Yesterday"
@@ -43,7 +43,7 @@ enum RecencyGroup: String, CaseIterable, Identifiable {
 /// Every date question goes through an injected `Calendar` so tests can pin a
 /// timezone; the app passes `.current`, which is what makes "today" mean the
 /// user's today rather than UTC's.
-enum Timeline {
+public enum Timeline {
 
     /// Everything dictated on `day`, newest first.
     ///
@@ -62,7 +62,7 @@ enum Timeline {
     ///
     /// Newest-first matches the rest of the app (the lists, the menu's recents)
     /// and puts what you just dictated where you're already looking.
-    static func items(on day: Date,
+    public static func items(on day: Date,
                       transcripts: [Transcript],
                       calendar: Calendar = .current) -> [Transcript] {
         streamable(transcripts)
@@ -82,7 +82,7 @@ enum Timeline {
     /// The days in `month` that have anything on them — the dots in the month
     /// popover, so stepping through empty days isn't the only way to find out
     /// where your work is.
-    static func daysWithContent(inMonthOf month: Date,
+    public static func daysWithContent(inMonthOf month: Date,
                                 transcripts: [Transcript],
                                 calendar: Calendar = .current) -> Set<Int> {
         let stamps = streamable(transcripts).map(\.createdAt)
@@ -100,7 +100,7 @@ enum Timeline {
     ///
     /// Without the future fallback, a library full of future-stamped items
     /// opens on an empty today and tells the user to start speaking.
-    static func openingDay(around now: Date,
+    public static func openingDay(around now: Date,
                            transcripts: [Transcript],
                            calendar: Calendar = .current) -> Date? {
         if let past = mostRecentDayWithContent(atOrBefore: now, transcripts: transcripts,
@@ -116,7 +116,7 @@ enum Timeline {
     /// the stream opens on so a first visit isn't a blank page on a quiet
     /// morning. `nil` when the library is empty (a genuine empty state) or when
     /// everything is in the future.
-    static func mostRecentDayWithContent(atOrBefore day: Date,
+    public static func mostRecentDayWithContent(atOrBefore day: Date,
                                          transcripts: [Transcript],
                                          calendar: Calendar = .current) -> Date? {
         let endOfDay = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: day))
@@ -131,7 +131,7 @@ enum Timeline {
     /// "This week" means the calendar's own week, not the last seven days — on a
     /// Tuesday, something from six days ago is *last* week, and calling it "this
     /// week" is the kind of small lie that makes a list feel untrustworthy.
-    static func recencyGroup(for date: Date, now: Date = Date(),
+    public static func recencyGroup(for date: Date, now: Date = Date(),
                              calendar: Calendar = .current) -> RecencyGroup {
         if calendar.isDate(date, inSameDayAs: now) { return .today }
         let yesterday = calendar.date(byAdding: .day, value: -1, to: now) ?? now
@@ -147,7 +147,7 @@ enum Timeline {
     /// Split `items` into their headings, newest group first, dropping the
     /// groups that would be empty. Generic over the item so the notes list and
     /// the documents list share one implementation and one set of tests.
-    static func grouped<Item>(_ items: [Item],
+    public static func grouped<Item>(_ items: [Item],
                               by date: (Item) -> Date,
                               now: Date = Date(),
                               calendar: Calendar = .current) -> [(group: RecencyGroup, items: [Item])] {
@@ -164,7 +164,7 @@ enum Timeline {
 
     /// Step one day. Separate from the view so "what does the chevron do" is a
     /// tested question rather than an inline `date(byAdding:)`.
-    static func day(_ day: Date, steppedBy days: Int, calendar: Calendar = .current) -> Date {
+    public static func day(_ day: Date, steppedBy days: Int, calendar: Calendar = .current) -> Date {
         calendar.date(byAdding: .day, value: days, to: calendar.startOfDay(for: day))
             ?? day
     }
@@ -176,14 +176,14 @@ enum Timeline {
     /// blank page (Hendri, 2026-08-28). A day *ahead* of today also returns
     /// false: if clock skew or an import stamped ahead ever puts the stream
     /// there, the way out is backwards.
-    static func canStepForward(from day: Date, now: Date = Date(),
+    public static func canStepForward(from day: Date, now: Date = Date(),
                                calendar: Calendar = .current) -> Bool {
         calendar.startOfDay(for: day) < calendar.startOfDay(for: now)
     }
 
     /// Whether a day sits after today — the month popover greys these out for
     /// the same reason the chevron stops.
-    static func isFutureDay(_ day: Date, now: Date = Date(),
+    public static func isFutureDay(_ day: Date, now: Date = Date(),
                             calendar: Calendar = .current) -> Bool {
         calendar.startOfDay(for: day) > calendar.startOfDay(for: now)
     }
@@ -191,7 +191,7 @@ enum Timeline {
     /// Label for the day header: "Today" / "Yesterday" for the two days that
     /// have names, an explicit date otherwise. A stream scoped to one day has to
     /// say which day, and "Today" reads better than the date when it *is* today.
-    static func dayLabel(for day: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
+    public static func dayLabel(for day: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
         if calendar.isDate(day, inSameDayAs: now) { return "Today" }
         let yesterday = calendar.date(byAdding: .day, value: -1, to: now) ?? now
         if calendar.isDate(day, inSameDayAs: yesterday) { return "Yesterday" }

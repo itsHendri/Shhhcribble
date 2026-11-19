@@ -1,4 +1,5 @@
 import Foundation
+import ShhhcribbleCore
 import Carbon.HIToolbox
 
 /// Central registry for available Whisper model variants and hotkey options.

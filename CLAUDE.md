@@ -28,6 +28,8 @@ Shhhcribble/
 │   └── MusicPauser.swift         ← Pauses/resumes media via private MediaRemote.framework
 ├── HotKey/
 │   └── HotKeyMonitor.swift       ← Carbon RegisterEventHotKey (no Input Monitoring needed)
+│   (moved to Core/ on 2026-11-19: Storage/* and the text pipeline files
+│    marked below with [core]; see the shared core package decision)
 ├── Transcription/
 │   ├── TranscriptionEngine.swift ← FluidAudio AsrManager wrapper (+ transcribeFile URL path)
 │   ├── ModelManager.swift        ← Static registry: models, hotkeys, prefs, active style + migration
@@ -67,6 +69,21 @@ Shhhcribble/
 ---
 
 ## Load-bearing decisions (don't relitigate without reading why)
+
+### The shared core package: `Core/` (`ShhhcribbleCore`), 2026-11-19
+
+Step 5 of the running order. The Mac app and the iPhone app (`../ios-app`, its own repo) share one Swift package that lives **in this repo** at [Core/](Core/Package.swift); the iPhone project points at it by relative path (`../mac-app/Core`). Hendri chose that over a third repo: one place to edit, no version tags, at the cost that the iPhone repo does not build without this one beside it.
+
+- **What is in it:** the library (`TranscriptStore` with the whole migration ladder, `Transcript`, `Note`, `LibraryBackup`, `Timeline`, `Search`, `NotesLibrary`, `ReminderPlanner`, `TaskSections`) under `Core/Sources/ShhhcribbleCore/Storage/`, and the text pipeline (`PersonalDictionary`, `FillerWordFilter`, `PromptFence` with the three guards, `TranscriptChunker`, `StyleResolver`, `SkillFileParser`, `Style`, `TranscriptPipeline`, `TranscriptCleaner`, `TranscriptSummarizer`) under `Text/`. **The directory map above predates the move**: those files are no longer under `Shhhcribble/Storage` or `Shhhcribble/Transcription`.
+- **What stays in the app:** everything under `Audio/`, `TranscriptionEngine`, `ModelManager`, `FileTranscriber`, `CallTranscriptMerger`, `RichText`, and all UI. The package has no AppKit, no UIKit, no FluidAudio and no dependencies; it uses the system SQLite only.
+- **Linked statically.** Nothing new is embedded in the app bundle (checked: `Contents/Frameworks` still holds only Sparkle), so the release script signs exactly what it signed before.
+- **One schema, one ladder, for both apps.** The iPhone starts from an empty file and runs every step. **A migration step is never edited after release on either platform, and a new step ships in the core before either app uses its columns.** `makeDefault(at:runLegacyMacMigrations:)` lets the iPhone skip the one-shot imports of data that only ever existed on a Mac.
+- **Availability guards name both platforms** (`macOS 26.0, iOS 26.0, *`). A guard that names only macOS compiles on the Mac and fails the iPhone build; CI builds the package for iOS to catch that.
+- **`richText` is an opaque blob to the core.** It is an AppKit archive only the Mac can read. Plain `text` is the truth on every device.
+- **Everything the app uses is `public`, and structs the app builds have explicit public initialisers.** The move was mechanical; no behaviour changed. `Note.preview` moved in from `NotesView` because the shelf's row title needed it.
+- **Tests split in two.** Tests that touch only core types run in the package (`swift test --package-path Core`, 209 tests, also a CI step). Tests that need the app stay in `ShhhcribbleTests` (247). The app's test target reaches core types through the app it is hosted by; it does not link the package a second time.
+- **Audio was not touched.** `AudioRecorder`, `MusicPauser`, the hotkey monitor and `TextInserter` have no diff in this step, so no hardware test is triggered.
+- The interface the iPhone session plans against is in the plan file and in the sessions' shared notes folder (`mac-track-a-core-interface.md`).
 
 ### AudioRecorder: fresh AVAudioEngine per recording, no voice processing
 **Why:** `stop()` reallocates the engine instance on every call, so `start()` always binds to the current default input device. Hardware re-binding is "free" — a rebooted AirPods reconnect, a Continuity Mic swap, a sleep/wake cycle all heal themselves on the next hotkey press without any explicit listener. Pays ~100–200 ms cold-start per recording for bulletproof lifecycle.

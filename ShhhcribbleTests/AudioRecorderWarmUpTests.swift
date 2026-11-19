@@ -1,4 +1,5 @@
 import XCTest
+import ShhhcribbleCore
 @testable import Shhhcribble
 
 /// Pins the silent-pre-roll trimming introduced with the Bluetooth-aware route

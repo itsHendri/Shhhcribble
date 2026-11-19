@@ -1,4 +1,5 @@
 import XCTest
+import ShhhcribbleCore
 @testable import Shhhcribble
 
 /// Runs the whole style + summary prompt set against a fixed corpus and writes a

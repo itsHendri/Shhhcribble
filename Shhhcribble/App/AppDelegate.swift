@@ -1,4 +1,5 @@
 import AppKit
+import ShhhcribbleCore
 import AVFoundation
 import Combine
 import UniformTypeIdentifiers

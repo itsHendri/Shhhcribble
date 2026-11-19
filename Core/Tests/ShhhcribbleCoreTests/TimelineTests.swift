@@ -1,5 +1,5 @@
 import XCTest
-@testable import Shhhcribble
+@testable import ShhhcribbleCore
 
 /// Tests for the Today stream's pure day logic. Every case pins a fixed
 /// timezone and calendar, because the whole point of this type is answering

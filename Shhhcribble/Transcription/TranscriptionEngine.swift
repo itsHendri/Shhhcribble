@@ -1,4 +1,5 @@
 import Foundation
+import ShhhcribbleCore
 import FluidAudio
 
 /// Wraps FluidAudio's AsrManager to provide async Parakeet V3 transcription.
