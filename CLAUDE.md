@@ -4,6 +4,10 @@ This file is the single source of truth for "what Claude should know before touc
 
 ---
 
+## Design canvas
+
+- **Shhhcribble Mac** (created 2026-11-19): https://claude.ai/artifact/W3s6Kfz9KuPAhFz2ZJPfC4. Page `? Review` holds the tasks round: five wireframes for where tasks live in the window (A to E), three for a pending meeting (1 to 3), and the due banner. Waiting on Hendri's pick. The decision record stays [docs/design/studio-wireframes.md](docs/design/studio-wireframes.md).
+
 ## What this app is
 
 A menu-bar-only macOS voice-to-text utility. Hold the hotkey → speak → release → transcribed text pastes into the focused field. Runs entirely on-device via [FluidAudio](https://github.com/FluidInference/FluidAudio) + NVIDIA Parakeet V3 (CoreML). No cloud, no API keys.
@@ -223,7 +227,8 @@ in how they were made and how they're read, not in what they're for. Pinned went
 with the pin feature.
 
 - **Settings is one rail item that opens its own master-detail**: a subnav column
-  (**Preferences · Styles · Dictionary · Feedback**) with **Check for updates**
+  (**Preferences · Styles · Dictionary · Backup · Feedback**; Backup joined
+  2026-11-19) with **Check for updates**
   and **Quit** anchored at its bottom. Styles/Dictionary/Feedback were *demoted*
   from top-level rail tabs — quick style *switching* lives in the menu-bar Style
   submenu + per-app auto, so the page is only for authoring. The manual update
@@ -611,6 +616,23 @@ What it *does* assert is only the objectively checkable: injection probes stay r
 - **Single current summary + timestamp; full versioning deferred.** One summary per transcript (`summary` / `actionItems` / `summaryGeneratedAt`); Regenerate overwrites. The timestamp column + raw-vs-cleaned split are the groundwork for multi-version summaries later (Granola insight).
 - **Did NOT touch `AudioRecorder` / routing / `MusicPauser` / `TextInserter`** — this is a read-only Studio feature, so **no AirPods+Spotify smoke test is triggered**. The dropped "Paste into focused app" affordance stays deferred (its window-frontmost caveat needs prior-app plumbing — its own task).
 
+### Backup, export and import live in the app (2026-11-19)
+
+[Storage/LibraryBackup.swift](Shhhcribble/Storage/LibraryBackup.swift) owns when, where and how many; the copy and its checks are on the store (`TranscriptStore.backup(to:)`, `mergeLibrary(from:)`); the page is [UI/BackupSettingsView.swift](Shhhcribble/UI/BackupSettingsView.swift). Step 1 of the 2026-11-19 running order. It replaces the LaunchAgent script below for everyone who is not Hendri; **the script stays installed until the in-app backup has run for a week**, then Hendri unloads it.
+
+- **One file format for backup, export and import**: a verified copy of the SQLite database, made with SQLite's online backup calls. Never a file copy of the live database.
+- **A copy is checked before it is kept**: integrity check, then row counts equal to the live library, counted from the database and not from the published arrays (those are empty when a migration left the schema behind, and a backup checked against empty arrays would "verify" a copy of nothing). It is written as `.partial` and moved into place only after passing, so the folder never holds an unchecked file. An empty library is a valid backup; the script's "zero rows means failure" rule was replaced by "matches the library".
+- **Rotation sorts by file name, never by modification date.** Names are `Shhhcribble-Library-YYYY-MM-DD-HHmmss.sqlite`; a cloud folder or a restore rewrites dates. Rotation only ever deletes files matching that exact pattern, because the folder is the user's and may hold anything. Keeps 14. A failed prune never fails a backup.
+- **Import merges and never overwrites.** A row whose id is already in the library is left exactly as it is, so the same file imported twice adds nothing and on an empty library it is a full restore. There is deliberately no destructive "replace my library" path.
+- **The imported file is untrusted.** It is copied to a temp folder and the *copy* is migrated by opening it as a store; the user's own file is never written to. Three adjustments on the way in: `stuck` is cleared (nothing goes on screen unless the user puts it there), imported styles get the strict guard profile (the looser one is code-owned and a file must not hand it out), and built-in styles are skipped. Dictionary entries and styles that match an existing one by content are skipped so the seeded examples do not double.
+- **The merge's column list is read from the table**, not written by hand, so a column added by a later migration is carried without anyone remembering. Don't replace it with an explicit list.
+- **Plain, not encrypted** (Hendri's ruling): a forgotten password on a wiped Mac is the failure backup exists for. The page says in words that a folder inside iCloud Drive or Dropbox means the text leaves the Mac.
+- **Not in the file:** settings, any audio, the speech model.
+- **Hardened after an adversarial review the same day.** A linked file is resolved before copying (a symlink "copy" would have been the user's own file, migrated in place). Ids are compared without regard to case and written in the app's upper-case form, and a row whose id is not a UUID is left out, so a file cannot plant a twin of a row already here or a ghost row the app can neither show nor delete. The copy is a plain `INSERT` inside the transaction, so a malformed row fails the whole import instead of being dropped silently. An export's default name (`Shhhcribble-Export-…`) is deliberately not a backup name, so an export saved into the backup folder is never rotated away. Replacing an existing file is a swap, never remove-then-move. Leftover `.partial` files from a cut-short backup are cleaned up.
+- **The line under the library panes also shows when a folder is set but backups have stopped** (`needsAttention`): a folder that is set is not the same as a library that is backed up.
+- **Known and accepted:** the copy and its integrity check run on the main actor. At under a megabyte that is nothing; a library grown to hundreds of megabytes by pasted images would stall launch, and the work should move off-main before then. An imported style keeps its per-app activation list (wanted for a restore of your own library; a file from someone else brings theirs). Edits to a built-in style are not restored, since built-ins come from code.
+- Pinned by `LibraryBackupTests` (39 tests). **No audio-path touch, no schema change, no smoke test triggered.** The Backup page and the no-backup line have **not had a visual pass**.
+
 ### The transcript library has a backup now (2026-10-21)
 
 [Tools/backup-db.sh](Tools/backup-db.sh) + `Tools/com.shhhcribble.backup.plist`, installed as a user LaunchAgent (`com.shhhcribble.backup`, daily 13:00 + `RunAtLoad`). **This is interim, not Phase B** — a local rotated copy, not sync. It exists because the 2026-08-31 wipe took ~1,100 dictations and every note, and the commit immediately before it was *"Raise sync's priority: the data has no backup story at all"*. The risk was identified, written down, ranked, and landed before it was acted on.
@@ -815,6 +837,8 @@ Only required deadlock protection **if VP-for-BT is ever reintroduced** — VP t
 | `didMigrateDictionaryToSQLite` | Bool | `false` | One-shot flag: legacy Personal Dictionary has been imported into the SQLite `TranscriptStore` |
 | `didMigrateTranscriptNotesToNotes` | Bool | `false` | One-shot flag: per-transcript notes (the retired reader tab) have been lifted into standalone `Note` rows, linked back by `sourceTranscriptID`. The `transcripts.notes` column is left in place for rollback — see Notes |
 | `callBothSidesEnabled` | Bool | `false` | Also capture **system output audio** during a call capture, so the transcript carries the other side labelled "Me"/"Others". **Off by default** — it needs the Screen & System Audio Recording grant, and capturing what leaves the speakers is a bigger claim than recording your own mic. A missing/refused grant degrades to mic-only. See Both-sides call capture |
+| `backupFolderPath` | String | — | The folder the daily library backup is written to. Unset means no backup, which the Backup page and a line under the two library panes both say. See Backup, export and import |
+| `backupLastSuccessAt` | Double | — | **State, not a setting.** Epoch seconds of the last verified backup; drives "is one due" (a day) and the stale warning (three days) |
 | `stickyPanelFrame` | String | — | **Window state, not a setting.** The sticky panel's frame (`NSStringFromRect`). Only its **origin** is read back as of 2026-08-28 — the size now comes from `stickyPanelMode`. Replaced the per-note `pinX/pinY/pinW/pinH` columns when stickies became tabs in one panel; those columns stay in the schema for rollback and are still read *once*, to place the panel where the user's last sticky sat |
 | `stickyPanelMode` | String | `"compact"` | **Window state, not a setting.** Which of the sticky panel's two sizes it is at (`compact` / `expanded`). Replaced free resize 2026-08-28 — see the sticky-panel decision |
 | `stickyActiveNoteID` | String | — | **Window state, not a setting.** The sticky panel's open tab, so it reopens where you left it |

@@ -16,6 +16,7 @@ struct TranscriptionsView: View {
     @ObservedObject var store: TranscriptStore
     @ObservedObject var fileTranscriber: FileTranscriber
     @ObservedObject var engine: TranscriptionEngine
+    @ObservedObject var backup: LibraryBackup
     var appDelegate: AppDelegate
     @ObservedObject var chrome: TranscriptionsChrome
     var onTranscribeFile: () -> Void
@@ -38,6 +39,10 @@ struct TranscriptionsView: View {
     @State private var searchText = ""
     @State private var notesSearchText = ""
     @State private var showingQuitConfirm = false
+    /// "Not Now" on the no-backup line. Deliberately not persisted: the line
+    /// comes back at the next launch, because the risk it names does not go
+    /// away by being dismissed.
+    @State private var backupNudgeDismissed = false
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
     // Owned here (not inside FeedbackView) so a half-written report survives
     // switching to another rail tab and back — the detail `switch` rebuilds the
@@ -76,13 +81,14 @@ struct TranscriptionsView: View {
 
     /// Pages inside the Settings environment's subnav column.
     enum SettingsPage: String, CaseIterable, Identifiable {
-        case preferences, styles, dictionary, feedback
+        case preferences, styles, dictionary, backup, feedback
         var id: String { rawValue }
         var label: String {
             switch self {
             case .preferences: return "Preferences"
             case .styles:      return "Styles"
             case .dictionary:  return "Dictionary"
+            case .backup:      return "Backup"
             case .feedback:    return "Feedback"
             }
         }
@@ -91,6 +97,7 @@ struct TranscriptionsView: View {
             case .preferences: return "slider.horizontal.3"
             case .styles:      return "wand.and.stars"
             case .dictionary:  return "character.book.closed"
+            case .backup:      return "externaldrive"
             case .feedback:    return "exclamationmark.bubble"
             }
         }
@@ -101,8 +108,8 @@ struct TranscriptionsView: View {
             rail
         } detail: {
             switch section ?? .dictations {
-            case .dictations: todayPane
-            case .notes:      notesPane
+            case .dictations: todayPane.safeAreaInset(edge: .bottom, spacing: 0) { backupNudge }
+            case .notes:      notesPane.safeAreaInset(edge: .bottom, spacing: 0) { backupNudge }
             case .settings:   settingsPane
             }
         }
@@ -218,10 +225,27 @@ struct TranscriptionsView: View {
                   search: $notesSearchText)
     }
 
+    /// One quiet line under the two library panes while no backup folder is
+    /// chosen, or while one is chosen and backups have stopped landing in it. It sends the user to Settings › Backup rather than opening a
+    /// folder picker here, so the place the setting lives is learned once.
+    @ViewBuilder
+    private var backupNudge: some View {
+        if backup.needsAttention && !backupNudgeDismissed {
+            BackupNudge(
+                hasFolder: backup.folder != nil,
+                onChoose: {
+                    settingsPage = .backup
+                    section = .settings
+                },
+                onDismiss: { backupNudgeDismissed = true }
+            )
+        }
+    }
+
     // MARK: - Settings environment
 
     /// One rail item, its own master-detail: a subnav column (Preferences /
-    /// Styles / Dictionary / Feedback) with Check for updates + Quit anchored at
+    /// Styles / Dictionary / Backup / Feedback) with Check for updates + Quit anchored at
     /// its bottom, over the selected page.
     private var settingsPane: some View {
         HStack(spacing: 0) {
@@ -271,6 +295,8 @@ struct TranscriptionsView: View {
                 StylesView(store: store)
             case .dictionary:
                 DictionarySettingsView(store: store)
+            case .backup:
+                BackupSettingsView(backup: backup)
             case .feedback:
                 FeedbackView(draft: feedbackDraft)
             }

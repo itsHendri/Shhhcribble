@@ -3,7 +3,7 @@ import XCTest
 
 /// Guards the Studio's locked information architecture.
 ///
-/// The rail's exact destinations, and Settings holding exactly four pages, are
+/// The rail's exact destinations, and Settings holding exactly five pages, are
 /// *design decisions* recorded in docs/design/studio-wireframes.md —
 /// not an implementation detail. It's also the kind of thing that drifts one
 /// well-meaning addition at a time, so these tests fail loudly when the shape
@@ -17,10 +17,11 @@ final class StudioShellTests: XCTestCase {
                        + "update that first if this is a deliberate change.")
     }
 
-    func testSettingsHoldsTheFourLockedPagesInOrder() {
+    func testSettingsHoldsTheFiveLockedPagesInOrder() {
         XCTAssertEqual(TranscriptionsView.SettingsPage.allCases,
-                       [.preferences, .styles, .dictionary, .feedback],
-                       "Styles, Dictionary and Feedback were demoted into Settings on purpose.")
+                       [.preferences, .styles, .dictionary, .backup, .feedback],
+                       "Styles, Dictionary and Feedback were demoted into Settings on purpose; "
+                       + "Backup joined them on 2026-11-19.")
     }
 
     /// Every destination needs a label and a glyph, and no two may share
@@ -45,7 +46,7 @@ final class StudioShellTests: XCTestCase {
         XCTAssertEqual(TranscriptionsView.RailSection.allCases.map(\.id),
                        ["dictations", "notes", "settings"])
         XCTAssertEqual(TranscriptionsView.SettingsPage.allCases.map(\.id),
-                       ["preferences", "styles", "dictionary", "feedback"])
+                       ["preferences", "styles", "dictionary", "backup", "feedback"])
     }
 
     /// Each source belongs to exactly one half of the app, and `isDocument` is

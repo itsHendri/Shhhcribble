@@ -168,6 +168,51 @@ struct Note: Identifiable, Equatable {
     }
 }
 
+/// Row counts per table: what a backup is verified against and what the
+/// Backup page shows.
+struct LibraryCounts: Equatable {
+    var transcripts = 0
+    var notes = 0
+    var dictionaryEntries = 0
+    var styles = 0
+}
+
+/// What an import added. Rows already in the library are never touched, so
+/// these are additions only.
+struct MergeReport: Equatable {
+    var transcripts = 0
+    var notes = 0
+    var dictionaryEntries = 0
+    var styles = 0
+    var total: Int { transcripts + notes + dictionaryEntries + styles }
+}
+
+enum LibraryBackupError: LocalizedError, Equatable {
+    case noDatabase
+    case copyFailed(String)
+    case verificationFailed(String)
+    case unreadable(String)
+    case newerVersion
+    case mergeFailed
+
+    var errorDescription: String? {
+        switch self {
+        case .noDatabase:
+            return "The library is not open."
+        case .copyFailed(let why):
+            return "The copy could not be written (\(why))."
+        case .verificationFailed(let why):
+            return "The copy did not pass its check (\(why)), so it was not kept."
+        case .unreadable(let why):
+            return "That file is not a Shhhcribble library (\(why))."
+        case .newerVersion:
+            return "That file was made by a newer version of Shhhcribble. Update the app, then import it."
+        case .mergeFailed:
+            return "The import could not be completed. Nothing was changed."
+        }
+    }
+}
+
 /// SQLite-backed store for all transcripts (dictation + file), replacing the
 /// cap-10 UserDefaults history. Deliberately a thin wrapper over the system
 /// `libsqlite3` (imported via the `SQLite3` module, which auto-links the system
@@ -1458,9 +1503,9 @@ final class TranscriptStore: ObservableObject {
 
     /// Column names currently present on a table, via `PRAGMA table_info` (name
     /// is column index 1). Used to make `ALTER TABLE ADD COLUMN` idempotent.
-    private func existingColumns(of table: String) -> Set<String> {
+    private func existingColumns(of table: String, schema: String = "main") -> Set<String> {
         var names: Set<String> = []
-        forEachRow("PRAGMA table_info(\(table));") { stmt in
+        forEachRow("PRAGMA \(schema).table_info(\(table));") { stmt in
             if let name = Self.columnText(stmt, 1) { names.insert(name) }
         }
         return names
@@ -1608,6 +1653,294 @@ final class TranscriptStore: ObservableObject {
             ))
         }
         styles = rows
+    }
+
+    // MARK: - Backup, export, import
+    //
+    // One file format for all three: a verified copy of this database. A backup
+    // is that file in a folder the user chose; an export is the same file
+    // through a save panel; an import merges such a file back in.
+
+    /// Row counts straight from the database, not from the published arrays.
+    /// Those are empty when a migration left the schema behind, and a backup
+    /// checked against empty arrays would "verify" a copy of nothing.
+    func liveCounts() -> LibraryCounts {
+        var counts = LibraryCounts()
+        forEachRow("SELECT COUNT(*) FROM transcripts;") { counts.transcripts = Int(sqlite3_column_int64($0, 0)) }
+        forEachRow("SELECT COUNT(*) FROM notes;") { counts.notes = Int(sqlite3_column_int64($0, 0)) }
+        forEachRow("SELECT COUNT(*) FROM dictionary_entries;") { counts.dictionaryEntries = Int(sqlite3_column_int64($0, 0)) }
+        forEachRow("SELECT COUNT(*) FROM styles;") { counts.styles = Int(sqlite3_column_int64($0, 0)) }
+        return counts
+    }
+
+    /// Write a verified copy of the whole library to `destination`.
+    ///
+    /// **SQLite's online backup, never a file copy**: the app may be mid-write,
+    /// and a `cp` of a live database can capture a torn page that only fails on
+    /// the day it is restored (the lesson `Tools/backup-db.sh` recorded). The
+    /// copy lands beside the destination as `.partial`, is checked (integrity,
+    /// then row counts equal to the live library) and only then moved into
+    /// place, so the folder never holds a file that has not passed.
+    @discardableResult
+    func backup(to destination: URL) throws -> LibraryCounts {
+        guard let db else { throw LibraryBackupError.noDatabase }
+        let fm = FileManager.default
+        let partial = destination.appendingPathExtension("partial")
+        try? fm.removeItem(at: partial)
+
+        var dest: OpaquePointer?
+        guard sqlite3_open_v2(partial.path, &dest, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nil) == SQLITE_OK else {
+            let why = dest.map { String(cString: sqlite3_errmsg($0)) } ?? "could not create the file"
+            sqlite3_close(dest)
+            try? fm.removeItem(at: partial)
+            throw LibraryBackupError.copyFailed(why)
+        }
+        var rc = SQLITE_ERROR
+        if let handle = sqlite3_backup_init(dest, "main", db, "main") {
+            rc = sqlite3_backup_step(handle, -1)
+            sqlite3_backup_finish(handle)
+        }
+        let why = String(cString: sqlite3_errmsg(dest))
+        sqlite3_close(dest)
+        guard rc == SQLITE_DONE else {
+            try? fm.removeItem(at: partial)
+            throw LibraryBackupError.copyFailed(why)
+        }
+
+        let live = liveCounts()
+        do {
+            let copied = try Self.verifiedCounts(at: partial)
+            guard copied == live else {
+                throw LibraryBackupError.verificationFailed("its row counts differ from the library")
+            }
+        } catch {
+            try? fm.removeItem(at: partial)
+            throw error
+        }
+
+        // Swap, never remove-then-move: an export over an existing file must
+        // not be able to lose the old file and the new one both. If the swap
+        // fails the verified `.partial` is left where it is, so the copy is
+        // not thrown away with the error.
+        do {
+            if fm.fileExists(atPath: destination.path) {
+                _ = try fm.replaceItemAt(destination, withItemAt: partial)
+            } else {
+                try fm.moveItem(at: partial, to: destination)
+            }
+        } catch {
+            throw LibraryBackupError.copyFailed(error.localizedDescription)
+        }
+        return live
+    }
+
+    /// Open a library file read-only, run SQLite's integrity check, and count
+    /// its rows. Throws when the file is not a healthy Shhhcribble library.
+    nonisolated static func verifiedCounts(at url: URL) throws -> LibraryCounts {
+        var handle: OpaquePointer?
+        guard sqlite3_open_v2(url.path, &handle, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else {
+            sqlite3_close(handle)
+            throw LibraryBackupError.verificationFailed("it could not be opened")
+        }
+        defer { sqlite3_close(handle) }
+        guard scalarText(handle, "PRAGMA integrity_check;") == "ok" else {
+            throw LibraryBackupError.verificationFailed("the integrity check failed")
+        }
+        guard let transcripts = scalarInt(handle, "SELECT COUNT(*) FROM transcripts;"),
+              let notes = scalarInt(handle, "SELECT COUNT(*) FROM notes;"),
+              let dictionary = scalarInt(handle, "SELECT COUNT(*) FROM dictionary_entries;"),
+              let styles = scalarInt(handle, "SELECT COUNT(*) FROM styles;") else {
+            throw LibraryBackupError.verificationFailed("a table is missing")
+        }
+        return LibraryCounts(transcripts: transcripts, notes: notes, dictionaryEntries: dictionary, styles: styles)
+    }
+
+    /// Add everything in the library file at `source` that this library does
+    /// not already have. **Never overwrites and never deletes**: a row whose id
+    /// is already here is left exactly as it is, so importing the same file
+    /// twice adds nothing, and on an empty library this is a full restore.
+    ///
+    /// The file is treated as untrusted. It is copied to a temp folder first,
+    /// and the *copy* is brought up to the current schema (by opening it as a
+    /// store, which runs the migration ladder). The user's own file is never
+    /// written to. Rows are then copied by SQL inside one transaction; a
+    /// failure anywhere changes nothing.
+    ///
+    /// Three deliberate adjustments on the way in:
+    /// - `stuck` is cleared. Nothing goes on screen unless the user puts it
+    ///   there (the v14 rule); a restore must not throw old stickies up.
+    /// - Imported styles get the strict guard profile. The looser one is
+    ///   code-owned (see `StyleGuard.Profile`) and a file must not be able to
+    ///   hand it out.
+    /// - Built-in styles are skipped (they come from code), and a dictionary
+    ///   entry or style that matches one already here by content is skipped, so
+    ///   the seeded examples do not double.
+    @discardableResult
+    func mergeLibrary(from source: URL) throws -> MergeReport {
+        guard db != nil, schemaIsCurrent else { throw LibraryBackupError.noDatabase }
+        let fm = FileManager.default
+        let tempDir = fm.temporaryDirectory
+            .appendingPathComponent("shhhcribble-import-\(UUID().uuidString)", isDirectory: true)
+        do {
+            try fm.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        } catch {
+            throw LibraryBackupError.unreadable(error.localizedDescription)
+        }
+        defer { try? fm.removeItem(at: tempDir) }
+        let copy = tempDir.appendingPathComponent("incoming.sqlite")
+        do {
+            // Resolve links first: `copyItem` copies a symlink as a symlink,
+            // and the "copy" would then be the user's own file, migrated in
+            // place.
+            try fm.copyItem(at: source.resolvingSymlinksInPath(), to: copy)
+        } catch {
+            throw LibraryBackupError.unreadable(error.localizedDescription)
+        }
+
+        let version = try Self.schemaVersion(at: copy)
+        guard version <= Self.latestSchemaVersion else { throw LibraryBackupError.newerVersion }
+
+        // Bring the copy up to date. Scoped so its connection is closed before
+        // the file is attached below.
+        do {
+            let incoming = TranscriptStore(path: copy.path)
+            guard incoming.schemaIsCurrent else {
+                throw LibraryBackupError.unreadable("it could not be brought up to date")
+            }
+        }
+
+        guard exec("ATTACH DATABASE ? AS incoming;", bind: { stmt in
+            sqlite3_bind_text(stmt, 1, copy.path, -1, Self.SQLITE_TRANSIENT)
+        }) else {
+            throw LibraryBackupError.unreadable("it could not be opened")
+        }
+        defer { exec("DETACH DATABASE incoming;", bind: nil) }
+
+        let before = liveCounts()
+        var report = MergeReport()
+        let merged = withTransaction {
+            guard let transcripts = insertFromIncoming(
+                table: "transcripts",
+                overrides: ["stuck": "0"],
+                filter: Self.newRowFilter(table: "transcripts")) else { return false }
+
+            guard let notes = insertFromIncoming(
+                table: "notes",
+                overrides: ["stuck": "0",
+                            "position": "\(before.notes) + ROW_NUMBER() OVER (ORDER BY src.position, src.id) - 1"],
+                filter: Self.newRowFilter(table: "notes")) else { return false }
+
+            guard let dictionary = insertFromIncoming(
+                table: "dictionary_entries",
+                overrides: ["position": "\(before.dictionaryEntries) + ROW_NUMBER() OVER (ORDER BY src.position, src.id) - 1"],
+                filter: """
+                \(Self.newRowFilter(table: "dictionary_entries"))
+                AND NOT EXISTS (SELECT 1 FROM main.dictionary_entries d
+                                WHERE d.phrase = src.phrase AND d.replacement = src.replacement)
+                """) else { return false }
+
+            guard let styles = insertFromIncoming(
+                table: "styles",
+                overrides: ["guardProfile": "'reshape'",
+                            "isBuiltIn": "0",
+                            "position": "\(before.styles) + ROW_NUMBER() OVER (ORDER BY src.position, src.id) - 1"],
+                filter: """
+                src.isBuiltIn = 0
+                AND \(Self.newRowFilter(table: "styles"))
+                AND NOT EXISTS (SELECT 1 FROM main.styles s
+                                WHERE s.name = src.name AND s.prompt = src.prompt)
+                """) else { return false }
+
+            report = MergeReport(transcripts: transcripts, notes: notes,
+                                 dictionaryEntries: dictionary, styles: styles)
+            return true
+        }
+        guard merged else { throw LibraryBackupError.mergeFailed }
+
+        reload()
+        reloadDictionary()
+        reloadStyles()
+        reloadNotesTable()
+        log.notice("Imported \(report.transcripts) transcripts, \(report.notes) notes, \(report.dictionaryEntries) dictionary entries, \(report.styles) styles.")
+        return report
+    }
+
+    /// Copy rows from the attached `incoming` database into the same table
+    /// here, returning how many were added (nil on failure).
+    ///
+    /// **The column list is read from the table, not written out by hand**, so
+    /// a column added by a later migration is carried by import without anyone
+    /// remembering to add it here. A hand-kept list is exactly how a field
+    /// silently stops surviving a restore. `overrides` replaces a column's
+    /// value with an SQL expression. Table and column names come from the
+    /// schema and from code, never from the file's contents.
+    private func insertFromIncoming(table: String, overrides: [String: String], filter: String) -> Int? {
+        let incomingColumns = existingColumns(of: table, schema: "incoming")
+        let columns = existingColumns(of: table).sorted()
+            .filter { overrides[$0] != nil || incomingColumns.contains($0) }
+        guard !columns.isEmpty else { return nil }
+        let names = columns.joined(separator: ", ")
+        // Ids are written in the app's own canonical form (upper case), so a
+        // file cannot plant a second row for an id that is already here by
+        // changing its case.
+        let values = columns.map { $0 == "id" ? "UPPER(src.id)" : (overrides[$0] ?? "src.\($0)") }
+            .joined(separator: ", ")
+        // Plain INSERT, not OR IGNORE: the filter already leaves out rows that
+        // are here, so the only thing OR IGNORE would add is silently dropping
+        // a malformed row. A bad row must fail the whole import instead.
+        guard exec("""
+        INSERT INTO main.\(table) (\(names))
+        SELECT \(values) FROM incoming.\(table) AS src WHERE \(filter);
+        """, bind: nil) else { return nil }
+        return Int(sqlite3_changes(db))
+    }
+
+    /// The rows of an incoming table that are new here: a well-formed UUID
+    /// whose id, compared without regard to case, is not already in the
+    /// library. A row with any other kind of id is left out, because the
+    /// loaders skip it and it would sit in the table for good, unseen and
+    /// undeletable, throwing the dense positions off.
+    private static func newRowFilter(table: String) -> String {
+        """
+        length(src.id) = 36
+        AND src.id GLOB '????????-????-????-????-????????????'
+        AND NOT src.id GLOB '*[^0-9A-Fa-f-]*'
+        AND UPPER(src.id) NOT IN (SELECT UPPER(id) FROM main.\(table))
+        """
+    }
+
+    /// `PRAGMA user_version` of a library file, after checking it is an SQLite
+    /// database that has a `transcripts` table at all.
+    nonisolated static func schemaVersion(at url: URL) throws -> Int32 {
+        var handle: OpaquePointer?
+        guard sqlite3_open_v2(url.path, &handle, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else {
+            sqlite3_close(handle)
+            throw LibraryBackupError.unreadable("it could not be opened")
+        }
+        defer { sqlite3_close(handle) }
+        guard scalarInt(handle, "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'transcripts';") == 1 else {
+            throw LibraryBackupError.unreadable("it has no transcripts")
+        }
+        guard let version = scalarInt(handle, "PRAGMA user_version;") else {
+            throw LibraryBackupError.unreadable("its version could not be read")
+        }
+        return Int32(version)
+    }
+
+    private nonisolated static func scalarInt(_ handle: OpaquePointer?, _ sql: String) -> Int? {
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(handle, sql, -1, &stmt, nil) == SQLITE_OK else { return nil }
+        defer { sqlite3_finalize(stmt) }
+        guard sqlite3_step(stmt) == SQLITE_ROW else { return nil }
+        return Int(sqlite3_column_int64(stmt, 0))
+    }
+
+    private nonisolated static func scalarText(_ handle: OpaquePointer?, _ sql: String) -> String? {
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(handle, sql, -1, &stmt, nil) == SQLITE_OK else { return nil }
+        defer { sqlite3_finalize(stmt) }
+        guard sqlite3_step(stmt) == SQLITE_ROW, let text = sqlite3_column_text(stmt, 0) else { return nil }
+        return String(cString: text)
     }
 
     // MARK: - Low-level helpers

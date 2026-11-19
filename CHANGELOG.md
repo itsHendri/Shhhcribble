@@ -10,6 +10,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Backup, built in.** Settings has a new Backup page. Choose a folder and
+  Shhhcribble keeps a checked copy of your whole library there once a day,
+  holding on to the last 14. Until you choose one, a quiet line under
+  Dictations and Notes says the library has no backup.
+- **Export and import the whole library.** Export writes the same checked file
+  wherever you like. Import adds whatever is missing and never replaces what is
+  already there, so on a new Mac it is a full restore and on an old one it is
+  safe to run twice. The file holds dictations, documents, notes, the
+  dictionary and your styles; settings and audio are not in it.
+
 ### Fixed
 - **Summaries work on long calls.** Anything past about four minutes of speech
   used to spin for half a minute and then offer a retry that couldn't succeed
