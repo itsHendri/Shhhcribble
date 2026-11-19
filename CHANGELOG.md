@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   safe to run twice. The file holds dictations, documents, notes, the
   dictionary and your styles; settings and audio are not in it.
 
+### Changed
+- Housekeeping, nothing you will see: the project file no longer carries a
+  second, stale version number, and the build server is pinned to a named
+  macOS image.
+
 ### Fixed
 - **Summaries work on long calls.** Anything past about four minutes of speech
   used to spin for half a minute and then offer a retry that couldn't succeed

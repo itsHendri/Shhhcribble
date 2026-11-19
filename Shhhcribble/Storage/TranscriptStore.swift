@@ -146,8 +146,10 @@ struct Note: Identifiable, Equatable {
     var text: String
     /// RTF encoding of the styled body — see `RichText`.
     var richText: Data? = nil
-    /// **Retired column — nothing reads or writes this.** Kept for rollback; see
-    /// the type doc.
+    /// **Retired column: no feature reads it.** It is still carried through
+    /// `addNote`, `updateNote` and the loader, so a row keeps whatever value an
+    /// older build wrote (that is what "kept for rollback" needs). See the
+    /// type doc.
     var pinned: Bool = false
     /// On screen as a floating sticky right now — a note's only lifecycle.
     var stuck: Bool = false
