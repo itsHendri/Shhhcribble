@@ -13,7 +13,10 @@ Status per step of the running order in [ROADMAP.md](ROADMAP.md).
 |---|---|---|
 | 0 Docs | ROADMAP updated, uncommitted; two notes left for the iPhone and recorder sessions | Hendri reads the ROADMAP diff |
 | 1 Backup, export, import | merged into `main` (not pushed). 434 tests. An adversarial review found seven real gaps; all fixed with tests | a look at Settings, Backup, and choosing the real folder |
-| 2 Small sweep | this commit | nothing |
+| 2 Small sweep | merged into `main` (not pushed) | nothing |
+| 3 FluidAudio 0.13.6 to 0.18.3 | **on branch `shhhcribble/fluidaudio-bump`, not merged.** Builds, 435 tests green, transcripts on a 13-clip synthetic corpus the same or better (`Testing/asr/README.md`) | Hendri's AirPods and Spotify test on this branch, then merge |
+| 4 Tasks, storage half | merged into `main`: task fields, schema v15, store methods, alert rules, sections. 452 tests. Nothing visible yet | nothing |
+| 4 Tasks, screens | not started | Hendri's pick on the Design canvas (page `? Review`) |
 
 ## Earlier notes (moved from CLAUDE.md)
 
