@@ -18,7 +18,10 @@ concurrency:
 jobs:
   build:
     name: xcodebuild (Debug, test)
-    runs-on: macos-latest
+    # Pinned 2026-11-19. `macos-latest` was resolving to this image (Xcode 26.6)
+    # on the last green run; naming it means a runner change cannot move the
+    # SDK under us without a commit that says so.
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
 
