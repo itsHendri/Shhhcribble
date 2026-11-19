@@ -6,31 +6,37 @@ import Foundation
 /// Split into three plain strings rather than an `AttributedString` so the
 /// windowing and ellipsis logic — the part that's easy to get wrong around the
 /// start and end of a body — is testable without touching SwiftUI.
-struct SearchSnippet: Equatable {
+public struct SearchSnippet: Equatable {
     /// Text before the match. Starts with an ellipsis when the window was cut.
-    var leading: String
+    public var leading: String
     /// The match, verbatim from the source (so its own casing shows).
     /// Empty when this field didn't match at all.
-    var match: String
+    public var match: String
     /// Text after the match. Ends with an ellipsis when the window was cut.
-    var trailing: String
+    public var trailing: String
 
-    var isMatch: Bool { !match.isEmpty }
+    public init(leading: String, match: String, trailing: String) {
+        self.leading = leading
+        self.match = match
+        self.trailing = trailing
+    }
+
+    public var isMatch: Bool { !match.isEmpty }
     /// The whole snippet as one string — what a copy or an accessibility label
     /// should read.
-    var plain: String { leading + match + trailing }
+    public var plain: String { leading + match + trailing }
 }
 
 /// Which shelf of the library a result came from. Results are grouped by this,
 /// in this order — notes first because they're the things you deliberately
 /// wrote, dictations next because they're what you search most, documents last
 /// because they're the fewest and the easiest to find by name.
-enum SearchCategory: String, CaseIterable, Identifiable {
+public enum SearchCategory: String, CaseIterable, Identifiable {
     case notes, dictations, documents
 
-    var id: String { rawValue }
+    public var id: String { rawValue }
 
-    var title: String {
+    public var title: String {
         switch self {
         case .notes:      return "Notes"
         case .dictations: return "Dictations"
@@ -38,7 +44,7 @@ enum SearchCategory: String, CaseIterable, Identifiable {
         }
     }
 
-    var icon: String {
+    public var icon: String {
         switch self {
         case .notes:      return "note.text"
         case .dictations: return "mic"
@@ -48,19 +54,28 @@ enum SearchCategory: String, CaseIterable, Identifiable {
 }
 
 /// One row of the cross-category results view.
-struct SearchResult: Identifiable, Equatable {
-    let id: UUID
-    let category: SearchCategory
-    let date: Date
+public struct SearchResult: Identifiable, Equatable {
+    public let id: UUID
+    public let category: SearchCategory
+    public let date: Date
     /// The item's name — a note's first line, a document's title. Carries its
     /// own snippet so a title match is highlighted where it happened.
-    let title: SearchSnippet
+    public let title: SearchSnippet
     /// The matching part of the body. A dictation has no separate title, so
     /// this is the whole of what it shows.
-    let body: SearchSnippet
+    public let body: SearchSnippet
     /// Cards for notes and documents, a bare line for dictations — the same two
     /// weights the Today stream uses, so results read like the stream does.
-    let isAnchored: Bool
+    public let isAnchored: Bool
+
+    public init(id: UUID, category: SearchCategory, date: Date, title: SearchSnippet, body: SearchSnippet, isAnchored: Bool) {
+        self.id = id
+        self.category = category
+        self.date = date
+        self.title = title
+        self.body = body
+        self.isAnchored = isAnchored
+    }
 }
 
 /// Cross-category search over the whole library.
@@ -68,12 +83,12 @@ struct SearchResult: Identifiable, Equatable {
 /// **Only Today searches across categories.** The Notes and Documents pills
 /// filter their own lists inline, because there a result you can't see the
 /// category of is just a missing row; here the category *is* the structure.
-enum Search {
+public enum Search {
 
     /// Everything matching `query`, grouped by category and newest-first within
     /// each. An empty or whitespace-only query returns nothing — the caller
     /// shows the day's stream instead of an empty results view.
-    static func results(for query: String,
+    public static func results(for query: String,
                         transcripts: [Transcript],
                         notes: [Note]) -> [SearchCategory: [SearchResult]] {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -116,7 +131,7 @@ enum Search {
     }
 
     /// Total across every category — the count shown beside the query.
-    static func total(_ grouped: [SearchCategory: [SearchResult]]) -> Int {
+    public static func total(_ grouped: [SearchCategory: [SearchResult]]) -> Int {
         grouped.values.reduce(0) { $0 + $1.count }
     }
 
@@ -125,7 +140,7 @@ enum Search {
     /// Windows around the match rather than truncating from the start, because
     /// the useful thing to show is the sentence the word is in — a match 400
     /// characters into a transcript is invisible if you always show the head.
-    static func snippet(in text: String, query: String, window: Int = 42) -> SearchSnippet {
+    public static func snippet(in text: String, query: String, window: Int = 42) -> SearchSnippet {
         // Every newline the platform recognises, not just \n — a snippet
         // promised to be one line shouldn't break on a stray \r or U+2028.
         let flattened = text.split(whereSeparator: \.isNewline).joined(separator: " ")

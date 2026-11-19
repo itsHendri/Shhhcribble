@@ -3,9 +3,9 @@ import Foundation
 /// Strips unambiguous spoken filler words from transcribed text.
 /// Conservative by design — only removes patterns that are unambiguously filler
 /// to avoid corrupting legitimate sentences.
-enum FillerWordFilter {
+public enum FillerWordFilter {
 
-    static func filter(_ text: String) -> String {
+    public static func filter(_ text: String) -> String {
         var s = text
 
         // 1. Definite fillers — safe to remove in all contexts.

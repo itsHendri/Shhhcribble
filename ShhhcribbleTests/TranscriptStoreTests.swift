@@ -1,4 +1,5 @@
 import XCTest
+import ShhhcribbleCore
 import SQLite3
 @testable import Shhhcribble
 

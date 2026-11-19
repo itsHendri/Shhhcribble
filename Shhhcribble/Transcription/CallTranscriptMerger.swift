@@ -1,4 +1,5 @@
 import Foundation
+import ShhhcribbleCore
 
 /// Which side of a call a stretch of speech came from.
 ///

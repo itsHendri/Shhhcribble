@@ -1,4 +1,5 @@
 import XCTest
+import ShhhcribbleCore
 @testable import Shhhcribble
 
 /// Pins the chunker's invariants. The one that matters above all others:

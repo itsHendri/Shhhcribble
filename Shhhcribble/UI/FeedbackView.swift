@@ -1,4 +1,5 @@
 import SwiftUI
+import ShhhcribbleCore
 import AppKit
 
 // MARK: - FeedbackReport (pure, testable)

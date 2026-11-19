@@ -1,6 +1,6 @@
 import XCTest
+@testable import ShhhcribbleCore
 import SQLite3
-@testable import Shhhcribble
 
 /// Tasks in the store (back on 2026-11-19) and the pure section rules.
 @MainActor

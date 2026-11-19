@@ -1,4 +1,5 @@
 import SwiftUI
+import ShhhcribbleCore
 import AppKit
 
 /// The reader for a **document** — an import or a call capture: a tabbed

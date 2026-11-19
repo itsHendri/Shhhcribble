@@ -25,3 +25,7 @@ build/
 
 # Claude Code per-machine settings and worktrees
 .claude/
+
+# Swift package build output
+Core/.build/
+Core/.swiftpm/

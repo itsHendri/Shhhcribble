@@ -1,4 +1,5 @@
 import AppKit
+import ShhhcribbleCore
 import SwiftUI
 
 /// Hosts the SwiftUI SettingsView in a regular titled window.

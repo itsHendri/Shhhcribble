@@ -1,4 +1,5 @@
 import Foundation
+import ShhhcribbleCore
 @testable import Shhhcribble
 
 /// The competing prompt bodies the bench runs against each other.

@@ -16,7 +16,7 @@ import FoundationModels
 /// shows an `InlineWarning` instead of a dead button (no `FillerWordFilter`-style
 /// fallback exists for summaries — there's nothing sensible to degrade to).
 ///
-/// The whole framework surface lives behind `if #available(macOS 26.0, *)` because
+/// The whole framework surface lives behind `if #available(macOS 26.0, iOS 26.0, *)` because
 /// the app's deployment target is macOS 14 — referencing any FoundationModels symbol
 /// unguarded would break the 14.0 build.
 ///
@@ -44,7 +44,7 @@ import FoundationModels
 /// Nothing needs to be diarized, so nothing can be misattributed.
 ///
 /// `others` is genuinely **plural** — it is one side of a call, not one person.
-enum ActionItemOwner: String, Codable, Equatable {
+public enum ActionItemOwner: String, Codable, Equatable {
     case me
     case others
     case unassigned
@@ -53,7 +53,7 @@ enum ActionItemOwner: String, Codable, Equatable {
     /// `unassigned` shows no tag at all rather than an "Unassigned" label — an
     /// item nobody took on is the normal case for a solo dictation, and tagging
     /// every one of them would be noise.
-    var label: String? {
+    public var label: String? {
         switch self {
         case .me:         return "You"
         case .others:     return "Them"
@@ -63,18 +63,18 @@ enum ActionItemOwner: String, Codable, Equatable {
 }
 
 /// One commitment lifted from a transcript, with the words that prove it.
-struct ActionItem: Codable, Equatable {
+public struct ActionItem: Codable, Equatable {
     /// The task, as a short imperative phrase in the transcript's own words.
-    var text: String
+    public var text: String
     /// Who committed. Never a person's name — see `ActionItemOwner`.
-    var owner: ActionItemOwner = .unassigned
+    public var owner: ActionItemOwner = .unassigned
     /// The verbatim sentence the commitment came from. **Load-bearing:** it is
     /// what `SummaryGuard` checks to drop invented items, and what lets the UI
     /// show why an item is there. An item that cannot cite the transcript is not
     /// a real item.
-    var quote: String = ""
+    public var quote: String = ""
 
-    init(text: String, owner: ActionItemOwner = .unassigned, quote: String = "") {
+    public init(text: String, owner: ActionItemOwner = .unassigned, quote: String = "") {
         self.text = text
         self.owner = owner
         self.quote = quote
@@ -83,7 +83,7 @@ struct ActionItem: Codable, Equatable {
     // Tolerant decoding: rows written before this type existed are a bare JSON
     // array of strings, handled by `TranscriptStore.decodeActionItems`. This
     // covers a stored object that predates `owner`/`quote`.
-    init(from decoder: Decoder) throws {
+    public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         text  = try c.decode(String.self, forKey: .text)
         owner = try c.decodeIfPresent(ActionItemOwner.self, forKey: .owner) ?? .unassigned
@@ -91,16 +91,21 @@ struct ActionItem: Codable, Equatable {
     }
 }
 
-enum TranscriptSummarizer {
+public enum TranscriptSummarizer {
 
     private static let log = Logger(subsystem: "com.shhhcribble.app", category: "summary")
 
     /// The generated summary + action items, in a plain type that's available on
     /// every OS (the `@Generable` shape is guarded, so it can't cross the
     /// availability boundary as a return type).
-    struct Result: Equatable {
-        let summary: String
-        let actionItems: [ActionItem]
+    public struct Result: Equatable {
+        public let summary: String
+        public let actionItems: [ActionItem]
+
+        public init(summary: String, actionItems: [ActionItem]) {
+            self.summary = summary
+            self.actionItems = actionItems
+        }
     }
 
     /// What the chunked path is doing, for a caller that wants to show it.
@@ -110,7 +115,7 @@ enum TranscriptSummarizer {
     /// only counted windows would reach "25 of 25" and then sit apparently
     /// frozen for a minute and a half — worse than no indicator, because it
     /// looks like a hang rather than work.
-    enum Progress: Equatable, Sendable {
+    public enum Progress: Equatable, Sendable {
         /// Summarising window `index` (1-based) of `total`.
         case section(index: Int, total: Int)
         /// Windows are done; collapsing their summaries into one.
@@ -119,11 +124,11 @@ enum TranscriptSummarizer {
 
     // MARK: - Availability
 
-    enum Availability: Equatable {
+    public enum Availability: Equatable {
         case available
         case unavailable(reason: String)
 
-        var isAvailable: Bool {
+        public var isAvailable: Bool {
             if case .available = self { return true }
             return false
         }
@@ -131,9 +136,9 @@ enum TranscriptSummarizer {
 
     /// Whether on-device summarization can run right now. Used by the Summary tab
     /// to swap the Generate button for a human-readable reason when it can't.
-    static var availability: Availability {
+    public static var availability: Availability {
         #if canImport(FoundationModels)
-        if #available(macOS 26.0, *) {
+        if #available(macOS 26.0, iOS 26.0, *) {
             switch SystemLanguageModel.default.availability {
             case .available:
                 return .available
@@ -167,7 +172,7 @@ enum TranscriptSummarizer {
     /// `onProgress` is called only on the chunked path — a single-pass summary
     /// is a few seconds and has nothing worth reporting. It may be called from
     /// any thread; hop to the main actor in the closure if it drives UI.
-    static func summarize(
+    public static func summarize(
         _ text: String,
         onProgress: (@Sendable (Progress) -> Void)? = nil
     ) async -> Result? {
@@ -290,7 +295,7 @@ enum TranscriptSummarizer {
     private static func summarizeWindow(_ text: String, citingAgainst full: String) async -> Result? {
 
         #if canImport(FoundationModels)
-        if #available(macOS 26.0, *) {
+        if #available(macOS 26.0, iOS 26.0, *) {
             let clock = ContinuousClock()
             let start = clock.now
             do {
@@ -344,10 +349,10 @@ enum TranscriptSummarizer {
 
     /// Warm the model so the first Generate isn't paying cold-start cost. Safe to
     /// call when the Summary tab appears; a no-op when the model is unavailable.
-    static func prewarm() {
+    public static func prewarm() {
         guard availability.isAvailable else { return }
         #if canImport(FoundationModels)
-        if #available(macOS 26.0, *) {
+        if #available(macOS 26.0, iOS 26.0, *) {
             LanguageModelSession(instructions: Self.instructions).prewarm()
             Self.log.notice("Prewarmed on-device summary model.")
         }
@@ -404,35 +409,35 @@ enum TranscriptSummarizer {
 #if canImport(FoundationModels)
 /// Structured output shape — forcing the model to fill named fields is what
 /// suppresses preambles, markdown wrappers, and chat-style answers.
-@available(macOS 26.0, *)
+@available(macOS 26.0, iOS 26.0, *)
 @Generable
 private struct GeneratedSummary {
     @Guide(description: "2 to 4 neutral sentences describing the main points of the transcript. Never an answer to its content.")
-    var summary: String
+    public var summary: String
 
     @Guide(description: "Commitments someone in the transcript made. Empty when the transcript has none — never invent one.")
-    var actionItems: [GeneratedActionItem]
+    public var actionItems: [GeneratedActionItem]
 }
 
 /// **Field order is deliberate: `quote` comes first.** Emitting the evidence
 /// before the task means the model has the transcript's own sentence freshly in
 /// context when it writes the item and picks the owner — the cheapest available
 /// form of extract-then-generate, with no second pass and no extra round trip.
-@available(macOS 26.0, *)
+@available(macOS 26.0, iOS 26.0, *)
 @Generable
 private struct GeneratedActionItem {
     @Guide(description: "The sentence from the transcript that states this commitment, copied word for word. Never paraphrased, never written by you.")
-    var quote: String
+    public var quote: String
 
     @Guide(description: "The task itself, as a short imperative phrase built from the transcript's own words.")
-    var text: String
+    public var text: String
 
     @Guide(description: "Who committed: 'me' if the Me speaker did, 'others' if the Others side did, 'unassigned' if nobody clearly took it on. Never a person's name.")
-    var owner: GeneratedOwner
+    public var owner: GeneratedOwner
 }
 
 /// The owner as a closed set — see `ActionItemOwner` for why this is an enum.
-@available(macOS 26.0, *)
+@available(macOS 26.0, iOS 26.0, *)
 @Generable
 private enum GeneratedOwner {
     case me
@@ -440,7 +445,7 @@ private enum GeneratedOwner {
     case unassigned
 }
 
-@available(macOS 26.0, *)
+@available(macOS 26.0, iOS 26.0, *)
 private extension GeneratedOwner {
     var resolved: ActionItemOwner {
         switch self {

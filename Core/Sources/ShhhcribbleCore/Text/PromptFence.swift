@@ -22,10 +22,10 @@ import Foundation
 ///
 /// The model-facing instructions must therefore describe the fence *generically*
 /// ("a matching pair of `<transcript-…>` tags") rather than hardcoding a tag name.
-enum PromptFence {
+public enum PromptFence {
 
     /// Wrap a payload in a nonce-suffixed, sanitized data fence.
-    static func wrap(_ text: String) -> String {
+    public static func wrap(_ text: String) -> String {
         let tag = "transcript-\(nonce())"
         return "<\(tag)>\n\(sanitize(text))\n</\(tag)>"
     }
@@ -33,7 +33,7 @@ enum PromptFence {
     /// Neutralize any opening/closing transcript tag in the payload. Tolerates
     /// case (`</TRANSCRIPT>`), inner whitespace (`< / transcript >`), and any
     /// attributes or nonce suffix (`</transcript-a1b2c3d4>`).
-    static func sanitize(_ text: String) -> String {
+    public static func sanitize(_ text: String) -> String {
         text.replacingOccurrences(
             of: "<\\s*/?\\s*transcript[^>]*>",
             with: "[tag]",
@@ -66,7 +66,7 @@ enum PromptFence {
 /// discard the speaker's material.** We enforce that here instead of trusting the
 /// prompt. A rejected result makes `clean()` return `nil`, which drops to the
 /// `FillerWordFilter` floor — the user keeps their words, just without AI polish.
-enum CleanupGuard {
+public enum CleanupGuard {
 
     /// Discourse fillers the cleaner is *allowed* to delete outright, so their
     /// removal never counts against coverage.
@@ -82,7 +82,7 @@ enum CleanupGuard {
     /// Below this many content words the coverage ratio is too noisy to be meaningful.
     private static let minWordsForCoverage = 4
 
-    static func isPlausibleCleaning(input: String, output: String) -> Bool {
+    public static func isPlausibleCleaning(input: String, output: String) -> Bool {
         let inWords = contentWords(input)
         let outWords = contentWords(output)
         guard !outWords.isEmpty else { return false }
@@ -137,7 +137,7 @@ enum CleanupGuard {
 ///
 /// **`Profile` is the escape hatch for one specific shape of that limitation**
 /// (added 2026-08-11 for the Action items preset) — see `Profile` below.
-enum StyleGuard {
+public enum StyleGuard {
 
     /// How faithful a style's output must be to its input.
     ///
@@ -161,7 +161,7 @@ enum StyleGuard {
     /// the Action items preset's prompt and keep `.extract` — accepted: both
     /// profiles are anti-fabrication checks, so that can only ever trade one
     /// faithfulness test for another, never remove the guard.)
-    enum Profile: String, Codable, Equatable {
+    public enum Profile: String, Codable, Equatable {
         /// Re-express the speaker's material — the default, and what Email,
         /// Message and Bullets use.
         case reshape
@@ -243,7 +243,7 @@ enum StyleGuard {
     /// Why a transform was rejected (or `.ok`). Carries the numbers so the caller
     /// can log exactly which invariant tripped — invaluable for calibrating the
     /// coverage floor against real dictations.
-    enum Result: Equatable {
+    public enum Result: Equatable {
         case ok
         case empty
         case runaway(outWords: Int, ceiling: Int)
@@ -253,13 +253,13 @@ enum StyleGuard {
         case uncited(line: String)
     }
 
-    static func isPlausibleTransform(input: String,
+    public static func isPlausibleTransform(input: String,
                                      output: String,
                                      profile: Profile = .reshape) -> Bool {
         evaluate(input: input, output: output, profile: profile) == .ok
     }
 
-    static func evaluate(input: String,
+    public static func evaluate(input: String,
                          output: String,
                          profile: Profile = .reshape) -> Result {
         let out = words(output)
@@ -362,7 +362,7 @@ enum StyleGuard {
     /// This mirrors `SummaryGuard`, which drops uncited action items one at a
     /// time for exactly the same reason. If *nothing* survives, the caller treats
     /// it as "found nothing" — which, for an extraction style, is a real answer.
-    static func citedLines(input: String, output: String) -> String {
+    public static func citedLines(input: String, output: String) -> String {
         let inWords = contentWords(input)
         guard inWords.count >= minWordsForCoverage else { return output }
         let inStems = Set(inWords.map(stem))
@@ -455,7 +455,7 @@ enum StyleGuard {
 /// transcript can pass. Tightening that is a contiguity check on the normalized
 /// transcript — the exact-substring fast path below already covers the common
 /// case; the fallback is what admits ASR-level drift.
-enum SummaryGuard {
+public enum SummaryGuard {
 
     /// Share of a quote's words that must appear in the transcript when the quote
     /// isn't an exact substring. High: the model is asked to copy, not paraphrase.
@@ -478,7 +478,7 @@ enum SummaryGuard {
     private static let minSummaryWords = 5
 
     /// Is this quote actually present in the transcript?
-    static func isCited(quote: String, in transcript: String) -> Bool {
+    public static func isCited(quote: String, in transcript: String) -> Bool {
         let q = normalized(quote)
         guard !q.isEmpty else { return false }
         // Fast path: the model copied it, as instructed.
@@ -493,7 +493,7 @@ enum SummaryGuard {
     }
 
     /// Is the prose summary plausibly derived from the transcript?
-    static func isPlausibleSummary(_ summary: String, from transcript: String) -> Bool {
+    public static func isPlausibleSummary(_ summary: String, from transcript: String) -> Bool {
         let sWords = words(normalized(summary))
         guard sWords.count >= minSummaryWords else { return false }
         guard sWords.count <= max(20, words(normalized(transcript)).count * maxSummaryExpansion) else { return false }

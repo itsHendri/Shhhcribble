@@ -1,4 +1,5 @@
 import AppKit
+import ShhhcribbleCore
 
 @MainActor
 protocol MenuBarControllerDelegate: AnyObject {

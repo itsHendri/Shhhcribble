@@ -1,4 +1,5 @@
 import XCTest
+import ShhhcribbleCore
 import AppKit
 import SwiftUI
 @testable import Shhhcribble

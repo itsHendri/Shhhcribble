@@ -1,4 +1,5 @@
 import XCTest
+import ShhhcribbleCore
 @testable import Shhhcribble
 
 /// Pins the pure attribution logic of call detection. The HAL plumbing is

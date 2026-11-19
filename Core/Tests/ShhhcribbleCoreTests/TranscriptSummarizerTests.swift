@@ -1,5 +1,5 @@
 import XCTest
-@testable import Shhhcribble
+@testable import ShhhcribbleCore
 
 /// Logic tests for the on-device summarizer. The model itself can't run in CI
 /// (no macOS 26 + Apple Intelligence), so these pin the graceful-degradation

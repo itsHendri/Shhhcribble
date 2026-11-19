@@ -1,5 +1,5 @@
 import XCTest
-@testable import Shhhcribble
+@testable import ShhhcribbleCore
 
 /// Tests for the merged Notes shelf — the list that replaced two identical
 /// master-details with one (2026-08-28). The ordering is the part worth pinning:

@@ -35,6 +35,14 @@ jobs:
       - name: Resolve Swift packages (FluidAudio, Sparkle)
         run: xcodebuild -resolvePackageDependencies -scheme Shhhcribble
 
+      # The shared package has its own tests and must also compile for
+      # iPhone, since the iPhone app builds against it.
+      - name: Core package tests
+        run: swift test --package-path Core
+
+      - name: Core package builds for iOS
+        run: cd Core && xcodebuild -scheme ShhhcribbleCore -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
+
       # `test` builds first, so a compile failure still fails the job — the
       # build gate is preserved and the unit-test gate runs on top of it.
       - name: Build & test (Debug, signing disabled on CI)

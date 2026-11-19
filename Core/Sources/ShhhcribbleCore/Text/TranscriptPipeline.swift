@@ -5,7 +5,7 @@ import Foundation
 /// two can never drift. Order is load-bearing: **Personal Dictionary → (styled
 /// AI cleanup/transform if available, else FillerWordFilter)** — the dictionary
 /// runs on the raw transcript first so the LLM sees corrected terms.
-enum TranscriptPipeline {
+public enum TranscriptPipeline {
 
     /// Clean/transform a trimmed raw transcript according to the active `style`.
     /// Returns the final text, which may be empty (e.g. an all-filler utterance)
@@ -15,7 +15,7 @@ enum TranscriptPipeline {
     ///   is `@MainActor`) and passed in, because this func is nonisolated and runs
     ///   off-main — it cannot read the store directly.
     /// - `style` is likewise resolved + snapshotted by the caller.
-    static func process(_ rawTrimmed: String,
+    public static func process(_ rawTrimmed: String,
                         dictionary: [DictionaryEntry],
                         style: ActiveStyle) async -> String {
         // Personal-dictionary substitutions run on the RAW transcript first.

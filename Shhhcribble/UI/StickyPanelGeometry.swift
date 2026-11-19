@@ -1,4 +1,5 @@
 import Foundation
+import ShhhcribbleCore
 import CoreGraphics
 
 /// The two sizes a sticky panel comes in.

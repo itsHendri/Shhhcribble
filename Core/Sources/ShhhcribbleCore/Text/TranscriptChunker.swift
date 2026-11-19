@@ -24,23 +24,23 @@ import Foundation
 /// - 624-word windows → 15 windows × ~8.6 s ≈ **129 s**
 ///
 /// Twice as slow for fewer, bigger windows. Don't "optimise" by raising this.
-enum TranscriptChunker {
+public enum TranscriptChunker {
 
     /// Words per window. Sits below the latency knee (416) with margin, and far
     /// below the 624-word ceiling so a window can't land on the 36-second
     /// failure even if the model's appetite shifts with an OS update.
-    static let maxWordsPerWindow = 400
+    public static let maxWordsPerWindow = 400
 
     /// Above this, `TranscriptSummarizer` takes the chunked path. Deliberately
     /// below the measured 624 ceiling: a single pass at 572–624 words costs
     /// 8.4–8.6 s against 2.8 s at 416, so chunking is *faster* well before it
     /// becomes necessary, and leaves headroom for a slower future model.
-    static let singlePassWordLimit = 450
+    public static let singlePassWordLimit = 450
 
     /// Word count on the same definition the ceiling was measured with
     /// (`split(whereSeparator: \.isWhitespace)`), so the numbers above remain
     /// comparable. Don't swap in a different tokenisation without re-measuring.
-    static func wordCount(_ text: String) -> Int {
+    public static func wordCount(_ text: String) -> Int {
         text.split(whereSeparator: \.isWhitespace).count
     }
 
@@ -53,7 +53,7 @@ enum TranscriptChunker {
     /// windows — which `SummaryGuard.isCited` would then correctly reject.
     /// So blocks are packed greedily and only split internally when one block
     /// alone exceeds the window.
-    static func windows(of text: String, maxWords: Int = maxWordsPerWindow) -> [String] {
+    public static func windows(of text: String, maxWords: Int = maxWordsPerWindow) -> [String] {
         precondition(maxWords > 0, "maxWords must be positive")
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }

@@ -1,5 +1,5 @@
 import XCTest
-@testable import Shhhcribble
+@testable import ShhhcribbleCore
 
 /// Pins the SKILL.md import parsing: frontmatter name/description extraction,
 /// body-as-prompt, and the graceful whole-file fallback.

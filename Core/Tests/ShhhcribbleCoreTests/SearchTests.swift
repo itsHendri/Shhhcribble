@@ -1,5 +1,5 @@
 import XCTest
-@testable import Shhhcribble
+@testable import ShhhcribbleCore
 
 /// Tests for cross-category search — the grouping, and the snippet windowing
 /// that decides whether a result explains itself or just shows its first line.
