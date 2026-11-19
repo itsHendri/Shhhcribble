@@ -18,6 +18,8 @@ Status per step of the running order in [ROADMAP.md](ROADMAP.md).
 | 4 Tasks, storage half | merged into `main`: task fields, schema v15, store methods, alert rules, sections. 452 tests. Nothing visible yet | nothing |
 | 5 Shared core package | merged into `main`: `Core/` (`ShhhcribbleCore`), 16 files moved, linked statically, builds for iOS, 209 package tests plus 247 app tests | nothing. The iPhone session can adopt it |
 | Keyword and spoken-date reader | merged into `main`: `SpokenIntent` and `SpokenDate` in the core, 18 tests. Not called by the app yet; the receiver (step 7) uses it | nothing |
+| 6a Release pipeline | on branch `shhhcribble/release-profile`, not merged, not run | Developer portal: App ID with iCloud, the container, a Developer ID profile. Then the hardware test on the signed build |
+| 6b Sync | on branch `shhhcribble/sync`, not merged. Model, conflict rules, bookkeeping and the settings page built; 21 tests with real CloudKit record objects. **The engine has never run against iCloud** | 6a, the CloudKit console schema deploy, a two-device try |
 | 4 Tasks, screens | not started | Hendri's pick on the Design canvas (page `? Review`) |
 
 ## Earlier notes (moved from CLAUDE.md)

@@ -46,6 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Coordinates file/video transcription off the AudioRecorder path.
     private var fileTranscriber: FileTranscriber!
     private var libraryBackup: LibraryBackup!
+    private var librarySync: LibrarySync!
     private var cancellables = Set<AnyCancellable>()
 
     /// Floating stickies for pinned notes (Notes module, 2026-07-23).
@@ -248,6 +249,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // anything else can go wrong.
         libraryBackup = LibraryBackup(store: transcriptStore)
         libraryBackup.start()
+
+        // iCloud sync: off unless the user turned it on in Settings, and
+        // unavailable (it says so) in any build without the iCloud
+        // entitlement, which is every Debug build.
+        librarySync = LibrarySync(store: transcriptStore, containerID: SyncPrefs.containerID,
+                                  includeDictations: SyncPrefs.includeDictations)
+        if UserDefaults.standard.bool(forKey: SyncPrefs.enabledKey) {
+            Task { await librarySync.enable() }
+        }
 
         // The user must always have a valid, selectable active style. If the
         // stored id points at a deleted style (or the retired "off"), reset to
@@ -828,6 +838,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 fileTranscriber: fileTranscriber,
                 engine: transcriptionEngine,
                 backup: libraryBackup,
+                sync: librarySync,
                 appDelegate: self,
                 onTranscribeFile: { [weak self] in self?.presentFilePicker() },
                 onQuit: { NSApp.terminate(nil) }

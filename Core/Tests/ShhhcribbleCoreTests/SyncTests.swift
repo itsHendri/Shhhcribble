@@ -1,0 +1,305 @@
+import XCTest
+import CloudKit
+@testable import ShhhcribbleCore
+
+/// Everything about sync that can be proven without an iCloud account: what
+/// travels, what never does, how a record survives the trip through a real
+/// `CKRecord`, who wins a conflict, and what gets queued.
+@MainActor
+final class SyncTests: XCTestCase {
+
+    private func makeStore() -> TranscriptStore { TranscriptStore(path: ":memory:") }
+    private let zone = CKRecordZone.ID(zoneName: "Library", ownerName: CKCurrentUserDefaultName)
+    private func at(_ t: TimeInterval) -> Date { Date(timeIntervalSince1970: t) }
+
+    private func roundTrip(_ row: SyncRow) -> SyncRow? {
+        SyncRecordCoder.row(from: SyncRecordCoder.record(for: row, zoneID: zone, systemFields: nil))
+    }
+
+    // MARK: - What travels and what does not
+
+    func testANoteRoundTripsThroughARecord() throws {
+        var note = Note(id: UUID(), createdAt: at(100), modifiedAt: at(200), text: "Call the bank")
+        note.isTask = true
+        note.dueAt = at(900)
+        note.dueAllDay = true
+        note.richText = Data([1, 2, 3])
+        note.sourceActionItem = "Call the bank"
+        let row = SyncMapper.row(for: note)
+        let back = try XCTUnwrap(roundTrip(row))
+        XCTAssertEqual(back, row)
+        XCTAssertEqual(back.contentHash, row.contentHash, "a record that comes back unchanged must not look like a change")
+        XCTAssertEqual(SyncMapper.note(from: back, existing: nil).text, "Call the bank")
+        XCTAssertEqual(SyncMapper.note(from: back, existing: nil).dueAt, at(900))
+    }
+
+    func testDeviceLocalNoteStateNeverLeaves() {
+        var note = Note(text: "on my screen")
+        let before = SyncMapper.row(for: note)
+        note.stuck = true
+        note.pinX = 10; note.pinY = 20
+        note.reminderFiredAt = at(5)
+        note.pinned = true
+        let after = SyncMapper.row(for: note)
+        XCTAssertEqual(before.contentHash, after.contentHash)
+        XCTAssertNil(after.fields["stuck"])
+        XCTAssertNil(after.fields["reminderFiredAt"])
+    }
+
+    func testArrivingNoteKeepsThisDevicesStickyAndAlertState() {
+        var mine = Note(id: UUID(), createdAt: at(1), modifiedAt: at(2), text: "old")
+        mine.isTask = true
+        mine.dueAt = at(900)
+        mine.stuck = true
+        mine.reminderFiredAt = at(901)
+
+        var theirs = mine
+        theirs.text = "new words"
+        theirs.modifiedAt = at(50)
+        let sameDue = SyncMapper.note(from: SyncMapper.row(for: theirs), existing: mine)
+        XCTAssertEqual(sameDue.text, "new words")
+        XCTAssertTrue(sameDue.stuck)
+        XCTAssertEqual(sameDue.reminderFiredAt, at(901), "same due time: this device has already alerted")
+
+        theirs.dueAt = at(2_000)
+        let movedDue = SyncMapper.note(from: SyncMapper.row(for: theirs), existing: mine)
+        XCTAssertNil(movedDue.reminderFiredAt, "a new due time re-arms the alert here too")
+    }
+
+    func testATranscriptRoundTripsAndKeepsLocalPathAndScreenState() throws {
+        var t = Transcript(id: UUID(), createdAt: at(10), source: .file, title: "Call", text: "Clean.", rawText: "raw")
+        t.durationSec = 61.5
+        t.summary = "Short."
+        t.actionItems = [ActionItem(text: "Send it", owner: .me, quote: "I will send it")]
+        t.summaryGeneratedAt = at(77)
+        t.sourcePath = "/Users/me/call.m4a"
+        t.stuck = true
+        let row = SyncMapper.row(for: t, modifiedAt: at(80))
+        XCTAssertNil(row.fields["sourcePath"])
+        let back = try XCTUnwrap(roundTrip(row))
+        XCTAssertEqual(back, row)
+        let rebuilt = try XCTUnwrap(SyncMapper.transcript(from: back, existing: t))
+        XCTAssertEqual(rebuilt, t)
+        let fresh = try XCTUnwrap(SyncMapper.transcript(from: back, existing: nil))
+        XCTAssertNil(fresh.sourcePath)
+        XCTAssertFalse(fresh.stuck)
+        XCTAssertEqual(fresh.actionItems, t.actionItems)
+    }
+
+    func testBuiltInStylesNeverSyncAndSyncedStylesAreStrict() throws {
+        XCTAssertNil(SyncMapper.row(for: Style(name: "Email", prompt: "p", isBuiltIn: true), modifiedAt: at(1)))
+        let loose = Style(name: "Mine", prompt: "p", activationApps: ["com.apple.mail"], guardProfile: .extract)
+        let row = try XCTUnwrap(SyncMapper.row(for: loose, modifiedAt: at(1)))
+        let back = SyncMapper.style(from: try XCTUnwrap(roundTrip(row)))
+        XCTAssertEqual(back.guardProfile, .reshape)
+        XCTAssertFalse(back.isBuiltIn)
+        XCTAssertEqual(back.activationApps, ["com.apple.mail"])
+    }
+
+    func testALargeFieldTravelsAsAFileAndComesBackWhole() throws {
+        let long = String(repeating: "word ", count: 60_000)
+        let t = Transcript(id: UUID(), createdAt: at(1), source: .call, title: "Long", text: long, rawText: "r")
+        let row = SyncMapper.row(for: t, modifiedAt: at(2))
+        let record = SyncRecordCoder.record(for: row, zoneID: zone, systemFields: nil)
+        XCTAssertNil(record.encryptedValues["text"])
+        XCTAssertNotNil(record["textTextAsset"] as? CKAsset)
+        XCTAssertEqual(SyncRecordCoder.row(from: record), row)
+    }
+
+    /// A cleared field must be written as nil, or the server keeps the old value.
+    func testAClearedFieldIsClearedOnTheRecord() throws {
+        var note = Note(id: UUID(), createdAt: at(1), modifiedAt: at(2), text: "t")
+        note.isTask = true
+        note.dueAt = at(900)
+        let first = SyncRecordCoder.record(for: SyncMapper.row(for: note), zoneID: zone, systemFields: nil)
+        XCTAssertNotNil(first.encryptedValues["dueAt"])
+        let saved = SyncRecordCoder.systemFields(of: first)
+
+        note.dueAt = nil
+        let second = SyncRecordCoder.record(for: SyncMapper.row(for: note), zoneID: zone, systemFields: saved)
+        XCTAssertNil(second.encryptedValues["dueAt"])
+        XCTAssertEqual(second.recordID, first.recordID)
+        XCTAssertNil(try XCTUnwrap(SyncRecordCoder.row(from: second)).fields["dueAt"])
+    }
+
+    // MARK: - Conflicts
+
+    private func row(_ text: String, at time: TimeInterval, id: UUID) -> SyncRow {
+        SyncRow(kind: .note, id: id, modifiedAt: at(time), fields: ["text": .string(text)])
+    }
+
+    func testTheLaterEditWinsAndATieGoesToTheServer() {
+        let id = UUID()
+        XCTAssertEqual(SyncConflict.winner(local: row("a", at: 10, id: id), remote: row("b", at: 5, id: id)), .local)
+        XCTAssertEqual(SyncConflict.winner(local: row("a", at: 5, id: id), remote: row("b", at: 10, id: id)), .remote)
+        XCTAssertEqual(SyncConflict.winner(local: row("a", at: 7, id: id), remote: row("b", at: 7, id: id)), .remote)
+    }
+
+    func testANewerSummarySurvivesALosingRow() {
+        let id = UUID()
+        var local = SyncRow(kind: .transcript, id: id, modifiedAt: at(100), fields: [
+            "title": .string("Renamed here"), "summary": .string("old summary"), "summaryGeneratedAt": .double(10)])
+        let remote = SyncRow(kind: .transcript, id: id, modifiedAt: at(50), fields: [
+            "title": .string("Original"), "summary": .string("new summary"), "summaryGeneratedAt": .double(40)])
+        var merged = SyncConflict.merged(local: local, remote: remote)
+        XCTAssertEqual(merged.winner, .local)
+        XCTAssertEqual(merged.row.fields["title"], .string("Renamed here"))
+        XCTAssertEqual(merged.row.fields["summary"], .string("new summary"))
+
+        // And the other way: the remote row wins, this device's newer summary stays.
+        local.modifiedAt = at(1)
+        local.fields["summaryGeneratedAt"] = .double(99)
+        merged = SyncConflict.merged(local: local, remote: remote)
+        XCTAssertEqual(merged.winner, .remote)
+        XCTAssertEqual(merged.row.fields["title"], .string("Original"))
+        XCTAssertEqual(merged.row.fields["summary"], .string("old summary"))
+    }
+
+    // MARK: - Planning
+
+    func testPlanSendsWhatDiffersAndDeletesWhatIsGone() {
+        let plan = SyncPlanner.plan(
+            local: ["same": "h1", "changed": "h2-new", "new": "h3"],
+            known: ["same": "h1", "changed": "h2", "gone": "h4", "unsent-setting": "h5"],
+            kept: ["unsent-setting"])
+        XCTAssertEqual(plan, SyncPlanner.Plan(saves: ["changed", "new"], deletes: ["gone"]))
+    }
+
+    func testAnUnchangedLibraryPlansNothing() {
+        XCTAssertEqual(SyncPlanner.plan(local: ["a": "1"], known: ["a": "1"]), SyncPlanner.Plan())
+    }
+
+    // MARK: - The store
+
+    func testFirstSwitchOnQueuesEverythingExceptBuiltIns() {
+        let store = makeStore()
+        store.addDictation(text: "Hello.", rawText: "hello")
+        store.addNote(Note(text: "note"))
+        store.addDictionaryEntry(DictionaryEntry(phrase: "a", replacement: "b"))
+        store.addStyle(Style(name: "Mine", prompt: "p"))
+        store.addStyle(Style(name: "Email", prompt: "p", isBuiltIn: true))
+        let rows = store.syncRows(includeDictations: true)
+        XCTAssertEqual(rows.map(\.kind).sorted { $0.rawValue < $1.rawValue }, [.dictionaryEntry, .note, .style, .transcript])
+        XCTAssertEqual(store.syncRows(includeDictations: false).filter { $0.kind == .transcript }.count, 0,
+                       "with the switch off, dictations stay on this device")
+    }
+
+    func testAnEditTimeIsStampedOnceAndOnlyWhenContentChanges() {
+        let store = makeStore()
+        let t = store.addDictation(text: "Hello.", rawText: "hello")
+        let first = store.syncRows(includeDictations: true, now: at(1_000)).first { $0.id == t.id }
+        XCTAssertEqual(first?.modifiedAt, at(1_000))
+        let again = store.syncRows(includeDictations: true, now: at(2_000)).first { $0.id == t.id }
+        XCTAssertEqual(again?.modifiedAt, at(1_000), "nothing changed, so the time must not move")
+
+        store.updateSummary(id: t.id, summary: "S", actionItems: [], generatedAt: at(5))
+        let changed = store.syncRows(includeDictations: true, now: at(3_000)).first { $0.id == t.id }
+        XCTAssertEqual(changed?.modifiedAt, at(3_000))
+    }
+
+    func testAnArrivingRowIsWrittenInAndNotSentStraightBack() {
+        let other = makeStore()
+        var theirs = Note(id: UUID(), createdAt: at(1), modifiedAt: at(2), text: "from the phone")
+        theirs.isTask = true
+        other.addNote(theirs)
+        let t = other.addDictation(text: "Phone dictation.", rawText: "phone dictation")
+        other.addDictionaryEntry(DictionaryEntry(phrase: "x", replacement: "y"))
+        other.addStyle(Style(name: "Theirs", prompt: "p"))
+
+        let mine = makeStore()
+        for row in other.syncRows(includeDictations: true, now: at(10)) { mine.applyRemote(row, systemFields: Data([9])) }
+
+        XCTAssertEqual(mine.notes.map(\.text), ["from the phone"])
+        XCTAssertTrue(mine.notes[0].isTask)
+        XCTAssertEqual(mine.notes[0].modifiedAt, at(2))
+        XCTAssertEqual(mine.transcripts.map(\.id), [t.id])
+        XCTAssertEqual(mine.dictionaryEntries.map(\.replacement), ["y"])
+        XCTAssertEqual(mine.styles.map(\.name), ["Theirs"])
+
+        let rows = mine.syncRows(includeDictations: true, now: at(99))
+        let local = Dictionary(uniqueKeysWithValues: rows.map { ($0.recordName, $0.contentHash) })
+        let plan = SyncPlanner.plan(local: local, known: mine.syncBookkeeping().mapValues { $0.contentHash })
+        XCTAssertEqual(plan, SyncPlanner.Plan(), "what just arrived must not be queued to go back")
+        XCTAssertEqual(rows.first { $0.kind == .transcript }?.modifiedAt, at(10), "it keeps the time it arrived with")
+    }
+
+    func testALocalEditAfterArrivalIsQueued() {
+        let mine = makeStore()
+        let remote = SyncMapper.row(for: Note(id: UUID(), createdAt: at(1), modifiedAt: at(2), text: "arrived"))
+        mine.applyRemote(remote, systemFields: nil)
+        var note = mine.notes[0]
+        note.text = "edited here"
+        mine.updateNote(note, modifiedAt: at(50))
+
+        let rows = mine.syncRows(includeDictations: true)
+        let plan = SyncPlanner.plan(local: Dictionary(uniqueKeysWithValues: rows.map { ($0.recordName, $0.contentHash) }),
+                                    known: mine.syncBookkeeping().mapValues { $0.contentHash })
+        XCTAssertEqual(plan.saves, [remote.recordName])
+    }
+
+    func testAnArrivingTranscriptReplacesItsRowAndKeepsThisMacsPath() {
+        let mine = makeStore()
+        var t = Transcript(id: UUID(), createdAt: at(10), source: .file, title: "Old", text: "t", rawText: "r")
+        t.sourcePath = "/tmp/a.m4a"
+        mine.add(t)
+        var theirs = t
+        theirs.title = "Renamed on the phone"
+        theirs.sourcePath = nil
+        mine.applyRemote(SyncMapper.row(for: theirs, modifiedAt: at(20)), systemFields: nil)
+        XCTAssertEqual(mine.transcripts.count, 1)
+        XCTAssertEqual(mine.transcripts[0].title, "Renamed on the phone")
+        XCTAssertEqual(mine.transcripts[0].sourcePath, "/tmp/a.m4a")
+    }
+
+    func testSeededDictionaryExamplesDoNotDoubleAcrossDevices() {
+        let mine = makeStore()
+        mine.addDictionaryEntry(DictionaryEntry(phrase: "hendry", replacement: "Hendri"))
+        let theirs = DictionaryEntry(phrase: "hendry", replacement: "Hendri")   // same words, another id
+        mine.applyRemote(SyncMapper.row(for: theirs, modifiedAt: at(1)), systemFields: nil)
+        XCTAssertEqual(mine.dictionaryEntries.count, 1)
+    }
+
+    func testARemoteDeletionRemovesTheRowAndItsBookkeeping() {
+        let mine = makeStore()
+        let row = SyncMapper.row(for: Note(id: UUID(), createdAt: at(1), modifiedAt: at(2), text: "going"))
+        mine.applyRemote(row, systemFields: nil)
+        mine.applyRemoteDeletion(recordName: row.recordName)
+        XCTAssertTrue(mine.notes.isEmpty)
+        XCTAssertNil(mine.syncBookkeeping()[row.recordName])
+    }
+
+    func testTurningSyncOffForgetsBookkeepingAndKeepsTheLibrary() {
+        let mine = makeStore()
+        mine.addNote(Note(text: "kept"))
+        _ = mine.syncRows(includeDictations: true)
+        mine.syncEngineState = Data([1, 2, 3])
+        XCTAssertEqual(mine.syncEngineState, Data([1, 2, 3]))
+        mine.clearSyncBookkeeping()
+        XCTAssertNil(mine.syncEngineState)
+        XCTAssertTrue(mine.syncBookkeeping().isEmpty)
+        XCTAssertEqual(mine.notes.map(\.text), ["kept"])
+    }
+
+    /// The bookkeeping tables hold nothing of the user's and must not leak
+    /// into an export's merge, or one Mac's sync state would land on another.
+    func testImportDoesNotCarrySyncBookkeeping() throws {
+        let other = makeStore()
+        other.addNote(Note(text: "n"))
+        _ = other.syncRows(includeDictations: true)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("sync-\(UUID().uuidString).sqlite")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try other.backup(to: url)
+        let mine = makeStore()
+        try mine.mergeLibrary(from: url)
+        XCTAssertEqual(mine.notes.count, 1)
+        XCTAssertTrue(mine.syncBookkeeping().isEmpty)
+    }
+
+    func testThisBuildCannotUseCloudKitAndSaysSo() async {
+        // The test host has no iCloud entitlement, like every Debug and CI build.
+        XCTAssertFalse(LibrarySync.buildCanUseCloudKit)
+        let sync = LibrarySync(store: makeStore(), containerID: "iCloud.com.shhhcribble.library")
+        await sync.enable()
+        guard case .unavailable = sync.status else { return XCTFail("expected unavailable, got \(sync.status)") }
+    }
+}
