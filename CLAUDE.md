@@ -707,6 +707,20 @@ Load-bearing details:
 - **Accepted v1 gaps:** a call starting *mid-dictation* is never detected (the device is already running from our IO); a >6 s mic-release while muted auto-stops the capture (app-dependent — verify per app on hardware); quit mid-capture discards silently. *(The "call transcripts store as `.dictation`" gap is **closed** — see Documents vs dictations below.)*
 - **Captures only the user's side.** Both-sides capture is the separate, design-gated part B (Core Audio process taps, macOS 14.4+) — see ROADMAP item 6.
 
+### Tasks are back, storage first (2026-11-19)
+
+Hendri wants Shhhcribble to be his own replacement for Apple Reminders, fed by voice (see the ecosystem doc). The July cut is reversed. **The first version is lean by his ruling: a title, an optional due day and time, done, snooze. No repeating, no lists.** Step 4 of the running order, in two halves.
+
+**Merged (this half): the model and its rules, with no screen.** `Note` carries `isTask`, `done`, `completedAt`, `dueAt`, `dueAllDay`, `reminderFiredAt` again; the store has `addTask`, `toggleNoteDone`, `setNoteDue`, `setNoteIsTask`, `markNoteReminderFired`, `snoozeNote`; [Storage/ReminderPlanner.swift](Shhhcribble/Storage/ReminderPlanner.swift) holds the pure alert rules and `TaskSections` (Overdue, Today, Upcoming, No date, Done, with the clock and calendar handed in). Nothing in the app creates a task yet, so nothing changes for a user.
+
+- **Schema v15 adds one column, `notes.dueAllDay`.** The other five task columns have been in the table since v7.
+- **`dueAt` is always the alert moment.** For a task due on a day with no time it is 09:00 that day and `dueAllDay` is set, which is display only. Nothing else ever has to work out when an all-day task alerts.
+- **`reminderFiredAt` is device-local and will never sync**: each device alerts by itself. It is cleared whenever the due time changes, which is what re-arms a reminder. Un-checking a task does not re-arm it.
+- **An alert firing and a snooze are not edits**: `modifiedAt` is kept, so they do not reorder lists or, later, win a sync conflict. Checking a task off is an edit.
+- **Not done yet, on purpose, until the screens exist:** tasks are not filtered off the Notes shelf, and a promoted action item is still a plain note. Flipping either now would make things vanish with nowhere to find them.
+
+**Waiting on Hendri's design pick (the other half):** where tasks live in the window, the due banner, the menu-bar state, the macOS notification backstop, and the pending meeting. Options are on the Design canvas, page `? Review`. `ReminderScheduler` and `ReminderPanel` come back from `21df6da` with that half.
+
 ### Notes — a standalone module (notes + stickies), NOT part of a transcript
 Designed with the human 2026-07-23 (pulled sticky notes OUT of Phase B — they never needed CloudKit), then **deliberately simplified in the first review round**: tasks and reminders were cut ("let's just make these notes for now"), and the transcript reader's third tab was removed — a transcript is the record of what was said, not a place for your own writing. One entity, schema **v7→v9** `notes` table: a **sticky** is a note with `pinned` (+ persisted frame `pinX`/`pinY`/`pinW`/`pinH`); `text` is the plain mirror (search/preview/copy/export) and `richText` the RTF blob. Store CRUD mirrors the dictionary/styles family (`@Published notes`, dense `position`, whole-row `updateNote` stamping `modifiedAt`). CloudKit-migration friendly by construction (all columns optional/defaulted).
 
