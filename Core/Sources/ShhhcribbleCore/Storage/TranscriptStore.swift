@@ -194,6 +194,11 @@ public struct Note: Identifiable, Equatable {
     public var isTask: Bool = false
     public var done: Bool = false
     public var completedAt: Date? = nil
+    /// When `done` last changed, in either direction. Sync judges the tick by
+    /// this and not by the row's edit time: a task ticked in the phone's
+    /// widget can wait hours to upload, and meanwhile its text may be edited
+    /// on the Mac. Both must survive.
+    public var doneChangedAt: Date? = nil
     /// When the task is due, which is also the moment it alerts. For a task
     /// due on a day with no time (`dueAllDay`), this is 09:00 that day, so
     /// "the alert time" never has to be worked out anywhere else.
@@ -843,8 +848,8 @@ public final class TranscriptStore: ObservableObject {
         INSERT INTO notes
         (id, createdAt, modifiedAt, text, richText,
          pinned, pinX, pinY, pinW, pinH, sourceTranscriptID, sourceActionItem, position, stuck,
-         isTask, done, completedAt, dueAt, dueAllDay, reminderFiredAt)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+         isTask, done, completedAt, dueAt, dueAllDay, reminderFiredAt, doneChangedAt)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
         """, bind: { stmt in
             sqlite3_bind_text(stmt, 1, note.id.uuidString, -1, Self.SQLITE_TRANSIENT)
             sqlite3_bind_double(stmt, 2, note.createdAt.timeIntervalSince1970)
@@ -866,6 +871,7 @@ public final class TranscriptStore: ObservableObject {
             self.bindOptionalDate(stmt, 18, note.dueAt)
             sqlite3_bind_int(stmt, 19, note.dueAllDay ? 1 : 0)
             self.bindOptionalDate(stmt, 20, note.reminderFiredAt)
+            self.bindOptionalDate(stmt, 21, note.doneChangedAt)
         }) else { return }
         notes.append(note)
     }
@@ -887,7 +893,8 @@ public final class TranscriptStore: ObservableObject {
         UPDATE notes SET modifiedAt = ?, text = ?, richText = ?,
         pinned = ?, pinX = ?, pinY = ?, pinW = ?, pinH = ?,
         sourceTranscriptID = ?, sourceActionItem = ?, stuck = ?,
-        isTask = ?, done = ?, completedAt = ?, dueAt = ?, dueAllDay = ?, reminderFiredAt = ?
+        isTask = ?, done = ?, completedAt = ?, dueAt = ?, dueAllDay = ?, reminderFiredAt = ?,
+        doneChangedAt = ?
         WHERE id = ?;
         """, bind: { stmt in
             sqlite3_bind_double(stmt, 1, updated.modifiedAt.timeIntervalSince1970)
@@ -907,7 +914,8 @@ public final class TranscriptStore: ObservableObject {
             self.bindOptionalDate(stmt, 15, updated.dueAt)
             sqlite3_bind_int(stmt, 16, updated.dueAllDay ? 1 : 0)
             self.bindOptionalDate(stmt, 17, updated.reminderFiredAt)
-            sqlite3_bind_text(stmt, 18, updated.id.uuidString, -1, Self.SQLITE_TRANSIENT)
+            self.bindOptionalDate(stmt, 18, updated.doneChangedAt)
+            sqlite3_bind_text(stmt, 19, updated.id.uuidString, -1, Self.SQLITE_TRANSIENT)
         }) else { return }
         notes[idx] = updated
     }
@@ -942,6 +950,7 @@ public final class TranscriptStore: ObservableObject {
         guard var note = notes.first(where: { $0.id == id }), note.isTask else { return }
         note.done.toggle()
         note.completedAt = note.done ? now : nil
+        note.doneChangedAt = now
         updateNote(note, modifiedAt: now)
     }
 
@@ -1669,6 +1678,9 @@ public final class TranscriptStore: ObservableObject {
             // the sync engine's saved state. Both are created idempotently and
             // both are safe to empty, which is what turning sync off does.
             let created = withTransaction {
+                // The tick gets its own time, so sync can keep a tick and a
+                // text edit made on two devices (see `Note.doneChangedAt`).
+                guard addColumns([("doneChangedAt", "REAL")], to: "notes") else { return false }
                 guard exec("""
                 CREATE TABLE IF NOT EXISTS sync_records (
                     recordName TEXT PRIMARY KEY,
@@ -1837,7 +1849,7 @@ public final class TranscriptStore: ObservableObject {
         forEachRow("""
         SELECT id, createdAt, modifiedAt, text, richText,
                pinned, pinX, pinY, pinW, pinH, sourceTranscriptID, sourceActionItem, stuck,
-               isTask, done, completedAt, dueAt, dueAllDay, reminderFiredAt
+               isTask, done, completedAt, dueAt, dueAllDay, reminderFiredAt, doneChangedAt
         FROM notes ORDER BY position ASC;
         """) { stmt in
             guard let idStr = Self.columnText(stmt, 0), let id = UUID(uuidString: idStr) else { return }
@@ -1862,6 +1874,7 @@ public final class TranscriptStore: ObservableObject {
             note.dueAt = Self.columnDate(stmt, 16)
             note.dueAllDay = sqlite3_column_int(stmt, 17) != 0
             note.reminderFiredAt = Self.columnDate(stmt, 18)
+            note.doneChangedAt = Self.columnDate(stmt, 19)
             rows.append(note)
         }
         notes = rows

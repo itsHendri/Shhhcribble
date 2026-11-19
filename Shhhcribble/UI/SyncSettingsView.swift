@@ -70,6 +70,14 @@ struct SyncSettingsView: View {
             Label("Syncing…", systemImage: "arrow.triangle.2.circlepath")
         case .upToDate(let date):
             Label("Up to date as of \(date.formatted(date: .omitted, time: .shortened))", systemImage: "checkmark.icloud")
+        case .needsConfirmation(let count):
+            VStack(alignment: .leading, spacing: 8) {
+                InlineWarning(message: "\(count) items are no longer on this Mac. Deleting them here would delete them from iCloud and from your other devices too. Nothing has been deleted yet.")
+                HStack {
+                    Button("Bring Them Back") { Task { await sync.restoreHeldRows() } }
+                    Button("Delete Everywhere", role: .destructive) { sync.confirmHeldDeletes() }
+                }
+            }
         case .unavailable(let why):
             InlineWarning(message: why)
         case .failed(let why):
