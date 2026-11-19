@@ -1,0 +1,13 @@
+00-Daniel.wav	Reminder, call the bank Friday at three about the card.
+01-Samantha.wav	To do, send on of the invoice before the end of the week.
+02-Karen.wav	Meeting on a Tuesday at 3 at the studio.
+03-Daniel.wav	Reminder, book the dentist tomorrow morning.
+04-Samantha.wav	To do, order two more spools of grey filament.
+05-Karen.wav	Meeting, call with the printer supplier next Thursday at half past ten.
+06-Daniel.wav	The hinge needs another half millimeter of clearance or it binds after printing.
+07-Samantha.wav	Can you check whether the backup folder is on the external drive, and if it is not, move it there before the weekend.
+08-Karen.wav	Thanks, Tuesday at three works for me, I will bring the printed samples.
+09-Daniel.wav	Add a note to the roadmap that the recorder trial starts once the case is printed.
+10-Samantha.wav	Um, so, I think, uh, we should probably move the launch to the first of December.
+11-Karen.wav	The total came to €1,240, including the 23% tax.
+90-long-Daniel.wav	This is a longer note, recorded while walking. First, the case. The second print came out better than the first, but the lid still sits a little crowd on the left side, so the next version moves the clip inward by one millimeter. Second, the screen. I tried the three layouts on the bench and the plane one, with only the time and a single dot for recording, was the only one I could read in sunlight. Third, the mailbox. Uploads worked on the home network every day And once on the phone's hotspot, I still need to test what happens when the network drops in the middle of a file. Finally, remember to write down how long the battery lasted, because yesterday it was a little over 9 hours with about 40 short notes.

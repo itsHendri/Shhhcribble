@@ -26,6 +26,7 @@
 		CF000303000000000000001A /* TranscriptDetail.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF000302000000000000001A /* TranscriptDetail.swift */; };
 		CF000309000000000000001A /* StickyPanelGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF000308000000000000001A /* StickyPanelGeometry.swift */; };
 		CF000202000000000000001A /* TodayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF000201000000000000001A /* TodayView.swift */; };
+		CF000508000000000000001A /* AsrRegressionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF000507000000000000001A /* AsrRegressionTests.swift */; };
 		CFE000B1000000000000001A /* StickyTabsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFE000B0000000000000001A /* StickyTabsTests.swift */; };
 		CFE000B3000000000000001A /* SystemAudioCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFE000B2000000000000001A /* SystemAudioCapture.swift */; };
 		CFE000B5000000000000001A /* CallTranscriptMerger.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFE000B4000000000000001A /* CallTranscriptMerger.swift */; };
@@ -101,6 +102,7 @@
 		CF000302000000000000001A /* TranscriptDetail.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranscriptDetail.swift; sourceTree = "<group>"; };
 		CF000308000000000000001A /* StickyPanelGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StickyPanelGeometry.swift; sourceTree = "<group>"; };
 		CF000201000000000000001A /* TodayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayView.swift; sourceTree = "<group>"; };
+		CF000507000000000000001A /* AsrRegressionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AsrRegressionTests.swift; sourceTree = "<group>"; };
 		CFE000B0000000000000001A /* StickyTabsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StickyTabsTests.swift; sourceTree = "<group>"; };
 		CFE000B2000000000000001A /* SystemAudioCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemAudioCapture.swift; sourceTree = "<group>"; };
 		CFE000B4000000000000001A /* CallTranscriptMerger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallTranscriptMerger.swift; sourceTree = "<group>"; };
@@ -196,6 +198,7 @@
 				CFE00005000000000000001A /* TranscriptStoreTests.swift */,
 				CFE00030000000000000001A /* StyleResolverTests.swift */,
 				CF000310000000000000001A /* StickyPanelGeometryTests.swift */,
+				CF000507000000000000001A /* AsrRegressionTests.swift */,
 				CFE000B0000000000000001A /* StickyTabsTests.swift */,
 				CFE000B6000000000000001A /* CallTranscriptMergerTests.swift */,
 				CF00020B000000000000001A /* StudioShellTests.swift */,
@@ -483,6 +486,7 @@
 				CFE00015000000000000001A /* TranscriptStoreTests.swift in Sources */,
 				CFE00031000000000000001A /* StyleResolverTests.swift in Sources */,
 				CF000311000000000000001A /* StickyPanelGeometryTests.swift in Sources */,
+				CF000508000000000000001A /* AsrRegressionTests.swift in Sources */,
 				CFE000B1000000000000001A /* StickyTabsTests.swift in Sources */,
 				CFE000B7000000000000001A /* CallTranscriptMergerTests.swift in Sources */,
 				CF00020C000000000000001A /* StudioShellTests.swift in Sources */,
@@ -759,7 +763,7 @@
 			repositoryURL = "https://github.com/FluidInference/FluidAudio.git";
 			requirement = {
 				kind = upToNextMinorVersion;
-				minimumVersion = 0.13.6;
+				minimumVersion = 0.18.3;
 			};
 		};
 		CF0000F2000000000000001A /* XCRemoteSwiftPackageReference "Sparkle" */ = {
