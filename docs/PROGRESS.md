@@ -17,6 +17,7 @@ Status per step of the running order in [ROADMAP.md](ROADMAP.md).
 | 3 FluidAudio 0.13.6 to 0.18.3 | **on branch `shhhcribble/fluidaudio-bump`, not merged.** Builds, 435 tests green, transcripts on a 13-clip synthetic corpus the same or better (`Testing/asr/README.md`) | Hendri's AirPods and Spotify test on this branch, then merge |
 | 4 Tasks, storage half | merged into `main`: task fields, schema v15, store methods, alert rules, sections. 452 tests. Nothing visible yet | nothing |
 | 5 Shared core package | merged into `main`: `Core/` (`ShhhcribbleCore`), 16 files moved, linked statically, builds for iOS, 209 package tests plus 247 app tests | nothing. The iPhone session can adopt it |
+| Keyword and spoken-date reader | merged into `main`: `SpokenIntent` and `SpokenDate` in the core, 18 tests. Not called by the app yet; the receiver (step 7) uses it | nothing |
 | 4 Tasks, screens | not started | Hendri's pick on the Design canvas (page `? Review`) |
 
 ## Earlier notes (moved from CLAUDE.md)

@@ -724,6 +724,17 @@ Load-bearing details:
 - **Accepted v1 gaps:** a call starting *mid-dictation* is never detected (the device is already running from our IO); a >6 s mic-release while muted auto-stops the capture (app-dependent — verify per app on hardware); quit mid-capture discards silently. *(The "call transcripts store as `.dictation`" gap is **closed** — see Documents vs dictations below.)*
 - **Captures only the user's side.** Both-sides capture is the separate, design-gated part B (Core Audio process taps, macOS 14.4+) — see ROADMAP item 6.
 
+### Spoken keywords and dates: `SpokenIntent` (2026-11-19)
+
+[Core/Sources/ShhhcribbleCore/Text/SpokenIntent.swift](Core/Sources/ShhhcribbleCore/Text/SpokenIntent.swift). A spoken note's first word sorts it: "Reminder", "Remind me", "To do" (any spelling) make a task, "Meeting" makes a meeting, anything else is a note. Built for the recorder receiver; nothing calls it yet.
+
+- **Keywords, not a model** (the recorder spec's decision, kept): a keyword never guesses, and every routed item can be turned back into the plain note it was spoken as.
+- **The date reader is hand-written, not `NSDataDetector`.** The detector reads the system clock and cannot be given a reference date, so nothing it returns can be tested. The reader takes the clock and the calendar as arguments.
+- **A wrong date is worse than no date.** What the reader does not recognise it leaves alone, and the item is created with no date. Don't widen it with guesses; add a form only with a test.
+- **Rules worth knowing:** a weekday name never means today; a time with no day that has passed means tomorrow; a bare hour from 1 to 7 is the afternoon; a day with no time is an all-day item (a task alerts at 09:00, see `ReminderPlanner`); a meeting with only a start runs an hour.
+- **The keyword is stripped, the date words are not.** "Reminder, call the bank Friday at three" becomes the task "Call the bank Friday at three". Cutting date words out of a sentence is how titles get mangled.
+- Tested on the phrases as the speech model returns them (`Testing/asr/README.md`): "To do" with no hyphen, "at 3" and "at three", a missing comma after the keyword.
+
 ### Tasks are back, storage first (2026-11-19)
 
 Hendri wants Shhhcribble to be his own replacement for Apple Reminders, fed by voice (see the ecosystem doc). The July cut is reversed. **The first version is lean by his ruling: a title, an optional due day and time, done, snooze. No repeating, no lists.** Step 4 of the running order, in two halves.
