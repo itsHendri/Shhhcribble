@@ -23,8 +23,11 @@
 		CF000202000000000000001A /* TodayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF000201000000000000001A /* TodayView.swift */; };
 		CF000204000000000000001A /* Timeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF000203000000000000001A /* Timeline.swift */; };
 		CF000208000000000000001A /* Search.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF000207000000000000001A /* Search.swift */; };
+		CF000512000000000000001A /* ReminderPlanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF000511000000000000001A /* ReminderPlanner.swift */; };
 		CF000502000000000000001A /* LibraryBackup.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF000501000000000000001A /* LibraryBackup.swift */; };
 		CF00020A000000000000001A /* SearchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF000209000000000000001A /* SearchTests.swift */; };
+		CF000516000000000000001A /* TaskStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF000515000000000000001A /* TaskStoreTests.swift */; };
+		CF000514000000000000001A /* ReminderPlannerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF000513000000000000001A /* ReminderPlannerTests.swift */; };
 		CF000506000000000000001A /* LibraryBackupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF000505000000000000001A /* LibraryBackupTests.swift */; };
 		CFE000B1000000000000001A /* StickyTabsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFE000B0000000000000001A /* StickyTabsTests.swift */; };
 		CFE000B3000000000000001A /* SystemAudioCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFE000B2000000000000001A /* SystemAudioCapture.swift */; };
@@ -113,8 +116,11 @@
 		CF000201000000000000001A /* TodayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayView.swift; sourceTree = "<group>"; };
 		CF000203000000000000001A /* Timeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Timeline.swift; sourceTree = "<group>"; };
 		CF000207000000000000001A /* Search.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Search.swift; sourceTree = "<group>"; };
+		CF000511000000000000001A /* ReminderPlanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderPlanner.swift; sourceTree = "<group>"; };
 		CF000501000000000000001A /* LibraryBackup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryBackup.swift; sourceTree = "<group>"; };
 		CF000209000000000000001A /* SearchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchTests.swift; sourceTree = "<group>"; };
+		CF000515000000000000001A /* TaskStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskStoreTests.swift; sourceTree = "<group>"; };
+		CF000513000000000000001A /* ReminderPlannerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderPlannerTests.swift; sourceTree = "<group>"; };
 		CF000505000000000000001A /* LibraryBackupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryBackupTests.swift; sourceTree = "<group>"; };
 		CFE000B0000000000000001A /* StickyTabsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StickyTabsTests.swift; sourceTree = "<group>"; };
 		CFE000B2000000000000001A /* SystemAudioCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemAudioCapture.swift; sourceTree = "<group>"; };
@@ -218,6 +224,7 @@
 				CF000300000000000000001A /* NotesLibrary.swift */,
 				CF000203000000000000001A /* Timeline.swift */,
 				CF000207000000000000001A /* Search.swift */,
+				CF000511000000000000001A /* ReminderPlanner.swift */,
 				CF000501000000000000001A /* LibraryBackup.swift */,
 			);
 			path = Storage;
@@ -244,6 +251,8 @@
 				CF000310000000000000001A /* StickyPanelGeometryTests.swift */,
 				CF000205000000000000001A /* TimelineTests.swift */,
 				CF000209000000000000001A /* SearchTests.swift */,
+				CF000515000000000000001A /* TaskStoreTests.swift */,
+				CF000513000000000000001A /* ReminderPlannerTests.swift */,
 				CF000505000000000000001A /* LibraryBackupTests.swift */,
 				CFE000B0000000000000001A /* StickyTabsTests.swift */,
 				CFE000B6000000000000001A /* CallTranscriptMergerTests.swift */,
@@ -497,6 +506,7 @@
 				CF000202000000000000001A /* TodayView.swift in Sources */,
 				CF000204000000000000001A /* Timeline.swift in Sources */,
 				CF000208000000000000001A /* Search.swift in Sources */,
+				CF000512000000000000001A /* ReminderPlanner.swift in Sources */,
 				CF000502000000000000001A /* LibraryBackup.swift in Sources */,
 				CF000106000000000000001A /* StickyNotePanel.swift in Sources */,
 				CF000116000000000000001A /* RichTextEditor.swift in Sources */,
@@ -539,6 +549,8 @@
 				CF000311000000000000001A /* StickyPanelGeometryTests.swift in Sources */,
 				CF000206000000000000001A /* TimelineTests.swift in Sources */,
 				CF00020A000000000000001A /* SearchTests.swift in Sources */,
+				CF000516000000000000001A /* TaskStoreTests.swift in Sources */,
+				CF000514000000000000001A /* ReminderPlannerTests.swift in Sources */,
 				CF000506000000000000001A /* LibraryBackupTests.swift in Sources */,
 				CFE000B1000000000000001A /* StickyTabsTests.swift in Sources */,
 				CFE000B7000000000000001A /* CallTranscriptMergerTests.swift in Sources */,

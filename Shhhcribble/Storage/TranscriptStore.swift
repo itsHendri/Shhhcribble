@@ -134,11 +134,9 @@ struct Transcript: Identifiable, Equatable {
 /// edited. CloudKit-migration friendly by design: every column optional or
 /// defaulted, no unique constraints beyond the PK.
 ///
-/// **Tasks + reminders were cut from the UI 2026-07-23** (human's call — "let's
-/// just make these notes for now"). Their columns (`isTask`, `done`,
-/// `completedAt`, `dueAt`, `reminderFiredAt`) stay in the table, unread and
-/// unwritten, so restoring them is a UI-only change and no existing row was
-/// destroyed. See the CLAUDE.md deferred-features entry for the commit to port.
+/// **Tasks and reminders were cut from the UI on 2026-07-23 and came back on
+/// 2026-11-19.** Their columns never left the table, so no row was lost in
+/// between. See the fields below and the CLAUDE.md tasks decision.
 struct Note: Identifiable, Equatable {
     let id: UUID
     let createdAt: Date
@@ -161,6 +159,31 @@ struct Note: Identifiable, Equatable {
     var pinH: Double? = nil
     var sourceTranscriptID: UUID? = nil
     var sourceActionItem: String? = nil
+
+    // Tasks and reminders. Cut from the UI on 2026-07-23, back on 2026-11-19
+    // as Hendri's own replacement for Apple Reminders. The first version is
+    // lean on purpose: a title (the note's text), an optional due day and
+    // time, done, and snooze. No repeating, no lists.
+
+    /// A task rather than a plain note. Tasks have their own list and do not
+    /// show on the Notes shelf.
+    var isTask: Bool = false
+    var done: Bool = false
+    var completedAt: Date? = nil
+    /// When the task is due, which is also the moment it alerts. For a task
+    /// due on a day with no time (`dueAllDay`), this is 09:00 that day, so
+    /// "the alert time" never has to be worked out anywhere else.
+    var dueAt: Date? = nil
+    /// Due on a day, no time spoken or chosen. Display only: show the day and
+    /// leave the time off. See `dueAt` for when it alerts.
+    var dueAllDay: Bool = false
+    /// Set when the reminder for the current `dueAt` has alerted **on this
+    /// device**. Device-local by design: each device alerts by itself, so this
+    /// never syncs. Cleared whenever `dueAt` changes, which re-arms it.
+    var reminderFiredAt: Date? = nil
+
+    /// A not-done task with a due time that has not alerted yet.
+    var hasArmedReminder: Bool { isTask && !done && dueAt != nil && reminderFiredAt == nil }
 
     init(id: UUID = UUID(), createdAt: Date = Date(), modifiedAt: Date = Date(), text: String) {
         self.id = id
@@ -752,8 +775,9 @@ final class TranscriptStore: ObservableObject {
         guard exec("""
         INSERT INTO notes
         (id, createdAt, modifiedAt, text, richText,
-         pinned, pinX, pinY, pinW, pinH, sourceTranscriptID, sourceActionItem, position, stuck)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+         pinned, pinX, pinY, pinW, pinH, sourceTranscriptID, sourceActionItem, position, stuck,
+         isTask, done, completedAt, dueAt, dueAllDay, reminderFiredAt)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
         """, bind: { stmt in
             sqlite3_bind_text(stmt, 1, note.id.uuidString, -1, Self.SQLITE_TRANSIENT)
             sqlite3_bind_double(stmt, 2, note.createdAt.timeIntervalSince1970)
@@ -769,6 +793,12 @@ final class TranscriptStore: ObservableObject {
             self.bindOptionalText(stmt, 12, note.sourceActionItem)
             sqlite3_bind_int(stmt, 13, Int32(position))
             sqlite3_bind_int(stmt, 14, note.stuck ? 1 : 0)
+            sqlite3_bind_int(stmt, 15, note.isTask ? 1 : 0)
+            sqlite3_bind_int(stmt, 16, note.done ? 1 : 0)
+            self.bindOptionalDate(stmt, 17, note.completedAt)
+            self.bindOptionalDate(stmt, 18, note.dueAt)
+            sqlite3_bind_int(stmt, 19, note.dueAllDay ? 1 : 0)
+            self.bindOptionalDate(stmt, 20, note.reminderFiredAt)
         }) else { return }
         notes.append(note)
     }
@@ -789,7 +819,9 @@ final class TranscriptStore: ObservableObject {
         guard exec("""
         UPDATE notes SET modifiedAt = ?, text = ?, richText = ?,
         pinned = ?, pinX = ?, pinY = ?, pinW = ?, pinH = ?,
-        sourceTranscriptID = ?, sourceActionItem = ?, stuck = ? WHERE id = ?;
+        sourceTranscriptID = ?, sourceActionItem = ?, stuck = ?,
+        isTask = ?, done = ?, completedAt = ?, dueAt = ?, dueAllDay = ?, reminderFiredAt = ?
+        WHERE id = ?;
         """, bind: { stmt in
             sqlite3_bind_double(stmt, 1, updated.modifiedAt.timeIntervalSince1970)
             sqlite3_bind_text(stmt, 2, updated.text, -1, Self.SQLITE_TRANSIENT)
@@ -802,9 +834,90 @@ final class TranscriptStore: ObservableObject {
             self.bindOptionalText(stmt, 9, updated.sourceTranscriptID?.uuidString)
             self.bindOptionalText(stmt, 10, updated.sourceActionItem)
             sqlite3_bind_int(stmt, 11, updated.stuck ? 1 : 0)
-            sqlite3_bind_text(stmt, 12, updated.id.uuidString, -1, Self.SQLITE_TRANSIENT)
+            sqlite3_bind_int(stmt, 12, updated.isTask ? 1 : 0)
+            sqlite3_bind_int(stmt, 13, updated.done ? 1 : 0)
+            self.bindOptionalDate(stmt, 14, updated.completedAt)
+            self.bindOptionalDate(stmt, 15, updated.dueAt)
+            sqlite3_bind_int(stmt, 16, updated.dueAllDay ? 1 : 0)
+            self.bindOptionalDate(stmt, 17, updated.reminderFiredAt)
+            sqlite3_bind_text(stmt, 18, updated.id.uuidString, -1, Self.SQLITE_TRANSIENT)
         }) else { return }
         notes[idx] = updated
+    }
+
+    // MARK: Tasks
+    //
+    // Each of these goes through `updateNote`, the one write path, but with
+    // the note's own `modifiedAt` handed back where the change is not an edit
+    // to what the note says (an alert firing, a snooze). Checking a task off
+    // *is* a change the user made, so it stamps.
+
+    /// Tasks in the order they were made. The shelf and the task list both
+    /// start from here and from its opposite.
+    var tasks: [Note] { notes.filter(\.isTask) }
+
+    /// Add a task. `dueAt` is the alert moment; see `Note.dueAt` for a day
+    /// with no time.
+    @discardableResult
+    func addTask(text: String, dueAt: Date? = nil, dueAllDay: Bool = false) -> Note {
+        var note = Note(text: text)
+        note.isTask = true
+        note.dueAt = dueAt
+        note.dueAllDay = dueAt != nil && dueAllDay
+        addNote(note)
+        return note
+    }
+
+    /// Check a task off, or un-check it. Un-checking leaves `reminderFiredAt`
+    /// alone, so a task that already alerted does not alert again just for
+    /// being un-checked; give it a new time for that.
+    func toggleNoteDone(id: UUID, now: Date = Date()) {
+        guard var note = notes.first(where: { $0.id == id }), note.isTask else { return }
+        note.done.toggle()
+        note.completedAt = note.done ? now : nil
+        updateNote(note, modifiedAt: now)
+    }
+
+    /// Set or clear a task's due time. **A new time re-arms the reminder.**
+    func setNoteDue(id: UUID, dueAt: Date?, allDay: Bool = false, now: Date = Date()) {
+        guard var note = notes.first(where: { $0.id == id }) else { return }
+        note.dueAt = dueAt
+        note.dueAllDay = dueAt != nil && allDay
+        note.reminderFiredAt = nil
+        updateNote(note, modifiedAt: now)
+    }
+
+    /// Turn a note into a task or back. Turning a task back into a note
+    /// clears everything that only a task has.
+    func setNoteIsTask(id: UUID, isTask: Bool, now: Date = Date()) {
+        guard var note = notes.first(where: { $0.id == id }), note.isTask != isTask else { return }
+        note.isTask = isTask
+        if !isTask {
+            note.done = false
+            note.completedAt = nil
+            note.dueAt = nil
+            note.dueAllDay = false
+            note.reminderFiredAt = nil
+        }
+        updateNote(note, modifiedAt: now)
+    }
+
+    /// Record that the reminder for the current due time has alerted here.
+    /// Not an edit: `modifiedAt` is kept.
+    func markNoteReminderFired(id: UUID, at date: Date = Date()) {
+        guard var note = notes.first(where: { $0.id == id }) else { return }
+        note.reminderFiredAt = date
+        updateNote(note, modifiedAt: note.modifiedAt)
+    }
+
+    /// Snooze: move the due time and re-arm. Not an edit to what the task
+    /// says, so `modifiedAt` is kept. A snoozed all-day task now has a time.
+    func snoozeNote(id: UUID, until date: Date) {
+        guard var note = notes.first(where: { $0.id == id }) else { return }
+        note.dueAt = date
+        note.dueAllDay = false
+        note.reminderFiredAt = nil
+        updateNote(note, modifiedAt: note.modifiedAt)
     }
 
     /// Delete a note, then renumber remaining rows so positions stay dense.
@@ -1249,7 +1362,7 @@ final class TranscriptStore: ObservableObject {
     /// The version `migrateSchema` brings a DB up to. The loaders name columns
     /// from this version, so anything short of it means the loaded arrays can't
     /// be trusted — see `schemaIsCurrent`.
-    static let latestSchemaVersion: Int32 = 14
+    static let latestSchemaVersion: Int32 = 15
 
     /// False when a migration step failed and the DB is behind
     /// `latestSchemaVersion`. **Every one-shot migration guards on this**: they
@@ -1470,6 +1583,19 @@ final class TranscriptStore: ObservableObject {
             version = 14
         }
 
+        if version < 15 {
+            // Tasks are back. The five task columns have been in the table
+            // since v7 and never left; the one thing missing is a way to say
+            // "due on Friday" without a time.
+            guard addColumns([("dueAllDay", "INTEGER NOT NULL DEFAULT 0")], to: "notes") else {
+                log.error("Schema v15 column add failed; leaving user_version at \(version) to retry next launch.")
+                return
+            }
+            guard exec("PRAGMA user_version = 15;", bind: nil) else { return }
+            log.notice("Migrated schema to v15 (tasks can be due on a day).")
+            version = 15
+        }
+
         schemaIsCurrent = version == Self.latestSchemaVersion
     }
 
@@ -1611,7 +1737,8 @@ final class TranscriptStore: ObservableObject {
         var rows: [Note] = []
         forEachRow("""
         SELECT id, createdAt, modifiedAt, text, richText,
-               pinned, pinX, pinY, pinW, pinH, sourceTranscriptID, sourceActionItem, stuck
+               pinned, pinX, pinY, pinW, pinH, sourceTranscriptID, sourceActionItem, stuck,
+               isTask, done, completedAt, dueAt, dueAllDay, reminderFiredAt
         FROM notes ORDER BY position ASC;
         """) { stmt in
             guard let idStr = Self.columnText(stmt, 0), let id = UUID(uuidString: idStr) else { return }
@@ -1630,6 +1757,12 @@ final class TranscriptStore: ObservableObject {
             note.sourceTranscriptID = Self.columnText(stmt, 10).flatMap(UUID.init(uuidString:))
             note.sourceActionItem = Self.columnText(stmt, 11)
             note.stuck = sqlite3_column_int(stmt, 12) != 0
+            note.isTask = sqlite3_column_int(stmt, 13) != 0
+            note.done = sqlite3_column_int(stmt, 14) != 0
+            note.completedAt = Self.columnDate(stmt, 15)
+            note.dueAt = Self.columnDate(stmt, 16)
+            note.dueAllDay = sqlite3_column_int(stmt, 17) != 0
+            note.reminderFiredAt = Self.columnDate(stmt, 18)
             rows.append(note)
         }
         notes = rows
@@ -1991,6 +2124,14 @@ final class TranscriptStore: ObservableObject {
     private func bindOptionalDouble(_ stmt: OpaquePointer?, _ index: Int32, _ value: Double?) {
         if let value { sqlite3_bind_double(stmt, index, value) }
         else { sqlite3_bind_null(stmt, index) }
+    }
+
+    private func bindOptionalDate(_ stmt: OpaquePointer?, _ index: Int32, _ value: Date?) {
+        bindOptionalDouble(stmt, index, value?.timeIntervalSince1970)
+    }
+
+    private static func columnDate(_ stmt: OpaquePointer?, _ index: Int32) -> Date? {
+        columnDouble(stmt, index).map { Date(timeIntervalSince1970: $0) }
     }
 
     private func bindOptionalBlob(_ stmt: OpaquePointer?, _ index: Int32, _ value: Data?) {
