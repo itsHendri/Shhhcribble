@@ -240,7 +240,82 @@ private struct ToastOverlay: ViewModifier {
     }
 }
 
+/// The line that follows a delete: "Moved to Recently Deleted · Undo", for six
+/// seconds, the same as on the iPhone (Hendri, 2026-11-20, in place of the
+/// "Delete this?" alert). One per window, owned by the shell and handed to the
+/// panes through the environment, so a delete anywhere lands in one place.
+@MainActor
+final class UndoState: ObservableObject {
+    @Published private(set) var message: String?
+    private var undoAction: (() -> Void)?
+    private var task: Task<Void, Never>?
+
+    static let duration: Duration = .seconds(6)
+
+    func show(_ message: String, undo: @escaping () -> Void) {
+        task?.cancel()
+        undoAction = undo
+        withAnimation(DesignSystem.motion(.spring(response: 0.3, dampingFraction: 0.8))) {
+            self.message = message
+        }
+        AccessibilityNotification.Announcement("\(message). Undo is available.").post()
+        task = Task { @MainActor in
+            try? await Task.sleep(for: Self.duration)
+            guard !Task.isCancelled else { return }
+            self.dismiss()
+        }
+    }
+
+    func undo() {
+        let action = undoAction
+        dismiss()
+        action?()
+    }
+
+    func dismiss() {
+        task?.cancel()
+        undoAction = nil
+        withAnimation(DesignSystem.motion(.easeOut(duration: DesignSystem.motionStandard))) {
+            message = nil
+        }
+    }
+}
+
+private struct UndoOverlay: ViewModifier {
+    @ObservedObject var state: UndoState
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .bottom) {
+                if let message = state.message {
+                    HStack(spacing: 12) {
+                        Text(message)
+                            .font(.callout).fontWeight(.medium)
+                        Button("Undo") { state.undo() }
+                            .buttonStyle(.borderless)
+                            .font(.callout.weight(.semibold))
+                            .underline()
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
+                            // No ⌘Z: the Edit menu owns it for text, and the
+                            // two would fight. The item is in the bin anyway.
+                    }
+                    .padding(.leading, 16).padding(.trailing, 6)
+                    .background(.regularMaterial, in: Capsule())
+                    .overlay(Capsule().stroke(.quaternary, lineWidth: 0.5))
+                    .shadow(color: .black.opacity(DesignSystem.shadowSoft), radius: 8, y: 2)
+                    .padding(.bottom, 18)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .accessibilityElement(children: .contain)
+                }
+            }
+    }
+}
+
 extension View {
+    /// Anchor the window's Undo line at its bottom edge. See `UndoState`.
+    func undoLine(_ state: UndoState) -> some View { modifier(UndoOverlay(state: state)) }
+
     /// Anchor a pane's toast at its bottom edge. See `ToastState`.
     func toast(_ state: ToastState) -> some View { modifier(ToastOverlay(state: state)) }
 }

@@ -98,6 +98,15 @@ public struct Transcript: Identifiable, Equatable {
     /// the part worth having in front of you.
     public var stuck: Bool = false
 
+    /// In the Recently Deleted bin since. Nil for a live transcript. The same
+    /// bin as notes (Hendri, 2026-11-20: "if I delete notes or dictations or
+    /// anything really, it can go into one environment"). See `Note.deletedAt`.
+    public var deletedAt: Date? = nil
+    /// When it last went into the bin or came out. Sync judges the bin by it.
+    public var trashChangedAt: Date? = nil
+
+    public var isTrashed: Bool { deletedAt != nil }
+
     public init(id: UUID, createdAt: Date, source: TranscriptSource, title: String, text: String, rawText: String,
                 fileName: String? = nil, sourcePath: String? = nil, durationSec: Double? = nil,
                 summary: String? = nil, actionItems: [ActionItem] = [], summaryGeneratedAt: Date? = nil,
@@ -284,6 +293,61 @@ public enum NoteEventState: String, Equatable, Sendable {
     case dismissed
 }
 
+/// One thing in the Recently Deleted bin: a note, or a transcript (a
+/// dictation or a document).
+public enum BinItem: Identifiable, Equatable {
+    case note(Note)
+    case transcript(Transcript)
+
+    public var id: UUID {
+        switch self {
+        case .note(let n): return n.id
+        case .transcript(let t): return t.id
+        }
+    }
+
+    public var deletedAt: Date {
+        switch self {
+        case .note(let n): return n.deletedAt ?? .distantPast
+        case .transcript(let t): return t.deletedAt ?? .distantPast
+        }
+    }
+
+    /// What it was, in words, so a row never relies on an icon or a colour.
+    public var kindLabel: String {
+        switch self {
+        case .note(let n): return n.isTask ? "Task" : "Note"
+        case .transcript(let t):
+            switch t.source {
+            case .dictation: return "Dictation"
+            case .file: return "Transcribed file"
+            case .call: return "Transcribed call"
+            }
+        }
+    }
+
+    public var title: String {
+        switch self {
+        case .note(let n): let p = Note.preview(n.text); return p.isEmpty ? "Empty note" : p
+        case .transcript(let t): return t.menuTitle.isEmpty ? "Empty" : t.menuTitle
+        }
+    }
+
+    public var text: String {
+        switch self {
+        case .note(let n): return n.text
+        case .transcript(let t): return t.text
+        }
+    }
+
+    /// Days left before it goes for good, never below zero.
+    public func daysLeft(now: Date = Date(), calendar: Calendar = .current) -> Int {
+        let expires = deletedAt.addingTimeInterval(Double(TranscriptStore.trashRetentionDays) * 86_400)
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: expires)).day ?? 0
+        return max(0, days)
+    }
+}
+
 /// Row counts per table: what a backup is verified against and what the
 /// Backup page shows.
 public struct LibraryCounts: Equatable {
@@ -379,6 +443,10 @@ public final class TranscriptStore: ObservableObject {
     /// `notes`: everything that reads `notes` (the shelf, stickies, alerts,
     /// search, the widget) sees live notes only, with no filter to forget.
     @Published public private(set) var trashedNotes: [Note] = []
+
+    /// Dictations and documents in the bin, most recently binned first. Never
+    /// part of `transcripts`, for the same reason as `trashedNotes`.
+    @Published public private(set) var trashedTranscripts: [Transcript] = []
 
     /// How long a binned note waits before it is really deleted.
     public nonisolated static let trashRetentionDays = 30
@@ -513,6 +581,10 @@ public final class TranscriptStore: ObservableObject {
     /// Insert a new transcript at the top and persist it.
     public func add(_ t: Transcript) {
         guard insert(t) else { return }
+        if t.isTrashed {
+            trashedTranscripts = Self.byBinnedTime([t] + trashedTranscripts)
+            return
+        }
         transcripts.insert(t, at: 0)
     }
 
@@ -522,8 +594,10 @@ public final class TranscriptStore: ObservableObject {
     /// `insert`).
     func upsertFromSync(_ t: Transcript) {
         guard insert(t) else { return }
-        if let index = transcripts.firstIndex(where: { $0.id == t.id }) {
-            transcripts[index] = t
+        transcripts.removeAll { $0.id == t.id }
+        trashedTranscripts.removeAll { $0.id == t.id }
+        if t.isTrashed {
+            trashedTranscripts = Self.byBinnedTime([t] + trashedTranscripts)
         } else {
             let index = transcripts.firstIndex { $0.createdAt < t.createdAt } ?? transcripts.endIndex
             transcripts.insert(t, at: index)
@@ -545,12 +619,63 @@ public final class TranscriptStore: ObservableObject {
         return t
     }
 
+    /// Delete a transcript for good, live or in the bin. To put one in the
+    /// bin, use `trashTranscript`.
     public func delete(_ id: UUID) {
-        exec("DELETE FROM transcripts WHERE id = ?;") { stmt in
+        guard exec("DELETE FROM transcripts WHERE id = ?;", bind: { stmt in
             sqlite3_bind_text(stmt, 1, id.uuidString, -1, Self.SQLITE_TRANSIENT)
-        }
+        }) else { return }
         transcripts.removeAll { $0.id == id }
+        trashedTranscripts.removeAll { $0.id == id }
     }
+
+    /// Put a dictation or a document in the bin. It leaves `transcripts` at
+    /// once, so the stream, the shelf, search and its sticky. Not an edit.
+    public func trashTranscript(id: UUID, now: Date = Date()) {
+        reloadIfChangedElsewhere()
+        guard let idx = transcripts.firstIndex(where: { $0.id == id }) else { return }
+        guard setTranscriptTrashState(id: id, deletedAt: now, changedAt: now, clearStuck: true) else { return }
+        var t = transcripts.remove(at: idx)
+        t.deletedAt = now
+        t.trashChangedAt = now
+        t.stuck = false
+        trashedTranscripts = Self.byBinnedTime([t] + trashedTranscripts)
+    }
+
+    /// Take a dictation or a document out of the bin. It goes back to its own
+    /// day: the stream is ordered by when it was made.
+    public func restoreTranscript(id: UUID, now: Date = Date()) {
+        reloadIfChangedElsewhere()
+        guard let idx = trashedTranscripts.firstIndex(where: { $0.id == id }) else { return }
+        guard setTranscriptTrashState(id: id, deletedAt: nil, changedAt: now, clearStuck: false) else { return }
+        var t = trashedTranscripts.remove(at: idx)
+        t.deletedAt = nil
+        t.trashChangedAt = now
+        let index = transcripts.firstIndex { ($0.createdAt, $0.id.uuidString) < (t.createdAt, t.id.uuidString) } ?? transcripts.endIndex
+        transcripts.insert(t, at: index)
+    }
+
+    func setTranscriptTrashState(id: UUID, deletedAt: Date?, changedAt: Date, clearStuck: Bool) -> Bool {
+        exec("""
+        UPDATE transcripts SET deletedAt = ?, trashChangedAt = ?,
+        stuck = CASE WHEN ? THEN 0 ELSE stuck END
+        WHERE id = ?;
+        """, bind: { stmt in
+            self.bindOptionalDate(stmt, 1, deletedAt)
+            sqlite3_bind_double(stmt, 2, changedAt.timeIntervalSince1970)
+            sqlite3_bind_int(stmt, 3, clearStuck ? 1 : 0)
+            sqlite3_bind_text(stmt, 4, id.uuidString, -1, Self.SQLITE_TRANSIENT)
+        }) && sqlite3_changes(db) > 0
+    }
+
+    /// Everything in the bin, notes and transcripts together, most recently
+    /// binned first. What the Recently Deleted page lists.
+    public var binItems: [BinItem] {
+        let all = trashedNotes.map(BinItem.note) + trashedTranscripts.map(BinItem.transcript)
+        return all.sorted { ($0.deletedAt, $0.id.uuidString) > ($1.deletedAt, $1.id.uuidString) }
+    }
+
+    public var binCount: Int { trashedNotes.count + trashedTranscripts.count }
 
     public func clearAll() {
         exec("DELETE FROM transcripts;", bind: nil)
@@ -561,6 +686,20 @@ public final class TranscriptStore: ObservableObject {
     /// transcript and update the in-memory copy so the UI refreshes. No-op if the
     /// id isn't found.
     public func updateSummary(id: UUID, summary: String, actionItems: [ActionItem], generatedAt: Date = Date()) {
+        // A long call takes minutes to summarise; if it was binned meanwhile,
+        // keep the result with it so a restore brings the summary back too.
+        if let idx = trashedTranscripts.firstIndex(where: { $0.id == id }) {
+            guard exec("UPDATE transcripts SET summary = ?, actionItems = ?, summaryGeneratedAt = ? WHERE id = ?;", bind: { stmt in
+                sqlite3_bind_text(stmt, 1, summary, -1, Self.SQLITE_TRANSIENT)
+                self.bindOptionalText(stmt, 2, Self.encodeActionItems(actionItems))
+                sqlite3_bind_double(stmt, 3, generatedAt.timeIntervalSince1970)
+                sqlite3_bind_text(stmt, 4, id.uuidString, -1, Self.SQLITE_TRANSIENT)
+            }) else { return }
+            trashedTranscripts[idx].summary = summary
+            trashedTranscripts[idx].actionItems = actionItems
+            trashedTranscripts[idx].summaryGeneratedAt = generatedAt
+            return
+        }
         guard let idx = transcripts.firstIndex(where: { $0.id == id }) else { return }
         exec("UPDATE transcripts SET summary = ?, actionItems = ?, summaryGeneratedAt = ? WHERE id = ?;") { stmt in
             sqlite3_bind_text(stmt, 1, summary, -1, Self.SQLITE_TRANSIENT)
@@ -1281,19 +1420,24 @@ public final class TranscriptStore: ObservableObject {
     /// Deletes only the notes in `trashedNotes`, the list the user confirmed
     /// against, never a row another process binned a moment ago.
     public func emptyTrash() {
-        let ids = trashedNotes.map(\.id)
-        guard !ids.isEmpty else { return }
+        let noteIDs = trashedNotes.map(\.id)
+        let transcriptIDs = trashedTranscripts.map(\.id)
+        guard !noteIDs.isEmpty || !transcriptIDs.isEmpty else { return }
         let deleted = withTransaction {
-            for id in ids {
-                guard exec("DELETE FROM notes WHERE id = ? AND deletedAt IS NOT NULL;", bind: { stmt in
-                    sqlite3_bind_text(stmt, 1, id.uuidString, -1, Self.SQLITE_TRANSIENT)
-                }) else { return false }
+            for (table, ids) in [("notes", noteIDs), ("transcripts", transcriptIDs)] {
+                for id in ids {
+                    guard exec("DELETE FROM \(table) WHERE id = ? AND deletedAt IS NOT NULL;", bind: { stmt in
+                        sqlite3_bind_text(stmt, 1, id.uuidString, -1, Self.SQLITE_TRANSIENT)
+                    }) else { return false }
+                }
             }
             return true
         }
         guard deleted else { return }
-        let gone = Set(ids)
-        trashedNotes.removeAll { gone.contains($0.id) }
+        let goneNotes = Set(noteIDs)
+        let goneTranscripts = Set(transcriptIDs)
+        trashedNotes.removeAll { goneNotes.contains($0.id) }
+        trashedTranscripts.removeAll { goneTranscripts.contains($0.id) }
     }
 
     /// Delete for good what has been in the bin longer than `days`. Every
@@ -1303,14 +1447,24 @@ public final class TranscriptStore: ObservableObject {
     @discardableResult
     public func purgeTrash(olderThan days: Int = TranscriptStore.trashRetentionDays, now: Date = Date()) -> Int {
         let cutoff = now.addingTimeInterval(-Double(days) * 86_400)
-        let expired = trashedNotes.filter { ($0.deletedAt ?? now) < cutoff }
-        guard !expired.isEmpty else { return 0 }
-        guard exec("DELETE FROM notes WHERE deletedAt IS NOT NULL AND deletedAt < ?;", bind: { stmt in
+        let expiredNotes = trashedNotes.filter { ($0.deletedAt ?? now) < cutoff }
+        let expiredTranscripts = trashedTranscripts.filter { ($0.deletedAt ?? now) < cutoff }
+        var count = 0
+        if !expiredNotes.isEmpty, exec("DELETE FROM notes WHERE deletedAt IS NOT NULL AND deletedAt < ?;", bind: { stmt in
             sqlite3_bind_double(stmt, 1, cutoff.timeIntervalSince1970)
-        }) else { return 0 }
-        let gone = Set(expired.map(\.id))
-        trashedNotes.removeAll { gone.contains($0.id) }
-        return expired.count
+        }) {
+            let gone = Set(expiredNotes.map(\.id))
+            trashedNotes.removeAll { gone.contains($0.id) }
+            count += expiredNotes.count
+        }
+        if !expiredTranscripts.isEmpty, exec("DELETE FROM transcripts WHERE deletedAt IS NOT NULL AND deletedAt < ?;", bind: { stmt in
+            sqlite3_bind_double(stmt, 1, cutoff.timeIntervalSince1970)
+        }) {
+            let gone = Set(expiredTranscripts.map(\.id))
+            trashedTranscripts.removeAll { gone.contains($0.id) }
+            count += expiredTranscripts.count
+        }
+        return count
     }
 
     func setTrashState(id: UUID, deletedAt: Date?, changedAt: Date, clearStuck: Bool, position: Int? = nil) -> Bool {
@@ -1326,6 +1480,10 @@ public final class TranscriptStore: ObservableObject {
             if let position { sqlite3_bind_int(stmt, 4, Int32(position)) } else { sqlite3_bind_null(stmt, 4) }
             sqlite3_bind_text(stmt, 5, id.uuidString, -1, Self.SQLITE_TRANSIENT)
         }) && sqlite3_changes(db) > 0
+    }
+
+    private static func byBinnedTime(_ items: [Transcript]) -> [Transcript] {
+        items.sorted { ($0.deletedAt ?? .distantPast, $0.id.uuidString) > ($1.deletedAt ?? .distantPast, $1.id.uuidString) }
     }
 
     private static func byBinnedTime(_ notes: [Note]) -> [Note] {
@@ -2091,6 +2249,17 @@ public final class TranscriptStore: ObservableObject {
             version = 19
         }
 
+        if version < 20 {
+            // The bin holds dictations and documents too.
+            guard addColumns([("deletedAt", "REAL"), ("trashChangedAt", "REAL")], to: "transcripts") else {
+                log.error("Schema v20 column add failed; leaving user_version at \(version) to retry next launch.")
+                return
+            }
+            guard exec("PRAGMA user_version = 20;", bind: nil) else { return }
+            log.notice("Migrated schema to v20 (dictations and documents in the bin).")
+            version = 20
+        }
+
         schemaIsCurrent = version == Self.latestSchemaVersion
     }
 
@@ -2147,8 +2316,8 @@ public final class TranscriptStore: ObservableObject {
     func insert(_ t: Transcript) -> Bool {
         exec("""
         INSERT OR REPLACE INTO transcripts
-        (id, createdAt, source, title, text, rawText, fileName, sourcePath, durationSec, summary, actionItems, summaryGeneratedAt, notes, styleName, styleID, pinned, stuck)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+        (id, createdAt, source, title, text, rawText, fileName, sourcePath, durationSec, summary, actionItems, summaryGeneratedAt, notes, styleName, styleID, pinned, stuck, deletedAt, trashChangedAt)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
         """) { stmt in
             sqlite3_bind_text(stmt, 1, t.id.uuidString, -1, Self.SQLITE_TRANSIENT)
             sqlite3_bind_double(stmt, 2, t.createdAt.timeIntervalSince1970)
@@ -2167,21 +2336,24 @@ public final class TranscriptStore: ObservableObject {
             self.bindOptionalText(stmt, 15, t.styleID)
             sqlite3_bind_int(stmt, 16, t.pinned ? 1 : 0)
             sqlite3_bind_int(stmt, 17, t.stuck ? 1 : 0)
+            self.bindOptionalDate(stmt, 18, t.deletedAt)
+            self.bindOptionalDate(stmt, 19, t.trashChangedAt)
         }
     }
 
     private func reload() {
         var rows: [Transcript] = []
+        var binned: [Transcript] = []
         forEachRow("""
-        SELECT id, createdAt, source, title, text, rawText, fileName, sourcePath, durationSec, summary, actionItems, summaryGeneratedAt, notes, styleName, styleID, pinned, stuck
-        FROM transcripts ORDER BY createdAt DESC;
+        SELECT id, createdAt, source, title, text, rawText, fileName, sourcePath, durationSec, summary, actionItems, summaryGeneratedAt, notes, styleName, styleID, pinned, stuck, deletedAt, trashChangedAt
+        FROM transcripts ORDER BY createdAt DESC, id DESC;
         """) { stmt in
             guard let idStr = Self.columnText(stmt, 0), let id = UUID(uuidString: idStr) else { return }
             let source = TranscriptSource(rawValue: Self.columnText(stmt, 2) ?? "") ?? .dictation
             let duration: Double? = sqlite3_column_type(stmt, 8) == SQLITE_NULL ? nil : sqlite3_column_double(stmt, 8)
             let generatedAt: Date? = sqlite3_column_type(stmt, 11) == SQLITE_NULL
                 ? nil : Date(timeIntervalSince1970: sqlite3_column_double(stmt, 11))
-            rows.append(Transcript(
+            var t = Transcript(
                 id: id,
                 createdAt: Date(timeIntervalSince1970: sqlite3_column_double(stmt, 1)),
                 source: source,
@@ -2199,9 +2371,13 @@ public final class TranscriptStore: ObservableObject {
                 styleID: Self.columnText(stmt, 14),
                 pinned: sqlite3_column_int(stmt, 15) != 0,
                 stuck: sqlite3_column_int(stmt, 16) != 0
-            ))
+            )
+            t.deletedAt = Self.columnDate(stmt, 17)
+            t.trashChangedAt = Self.columnDate(stmt, 18)
+            if t.isTrashed { binned.append(t) } else { rows.append(t) }
         }
         transcripts = rows
+        trashedTranscripts = Self.byBinnedTime(binned)
     }
 
     /// Hydrate `dictionaryEntries` from the `dictionary_entries` table in apply
