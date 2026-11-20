@@ -240,7 +240,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // legacy UserDefaults history on first launch. The coordinator shares
         // the loaded AsrManager with dictation *serially* — it only runs while
         // no recording is active (and dictation is blocked while it runs).
-        transcriptStore = TranscriptStore.makeDefault()
+        // The test suite is hosted by this app, so every test run launches it.
+        // It must not open the real library then: until 2026-11-20 it did,
+        // and each run migrated the user's own database to whatever schema
+        // the branch under test had.
+        let hostedByTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        transcriptStore = hostedByTests ? TranscriptStore(path: ":memory:") : TranscriptStore.makeDefault()
 
         // Daily verified copy of the library in a folder the user chose (none
         // until they choose one). Started here, straight after the store, so a
