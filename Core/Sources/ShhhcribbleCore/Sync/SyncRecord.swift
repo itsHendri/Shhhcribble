@@ -76,6 +76,10 @@ public enum SyncMapper {
         if let v = note.doneChangedAt { f["doneChangedAt"] = .double(v.timeIntervalSince1970) }
         if let v = note.sourceTranscriptID { f["sourceTranscriptID"] = .string(v.uuidString) }
         if let v = note.sourceActionItem { f["sourceActionItem"] = .string(v) }
+        if let json = TagCoding.encode(note.tags) { f["tags"] = .string(json) }
+        if let v = note.summary { f["summary"] = .string(v) }
+        if !note.actionItems.isEmpty, let json = try? JSONEncoder().encode(note.actionItems) { f["actionItems"] = .data(json) }
+        if let v = note.summaryGeneratedAt { f["summaryGeneratedAt"] = .double(v.timeIntervalSince1970) }
         return SyncRow(kind: .note, id: note.id, modifiedAt: note.modifiedAt, fields: f)
     }
 
@@ -101,6 +105,10 @@ public enum SyncMapper {
         note.sourceTranscriptID = string(row, "sourceTranscriptID").flatMap(UUID.init(uuidString:))
         note.sourceActionItem = string(row, "sourceActionItem")
         note.richText = data(row, "richText")
+        note.tags = TagCoding.decode(string(row, "tags"))
+        note.summary = string(row, "summary")
+        note.actionItems = data(row, "actionItems").flatMap { try? JSONDecoder().decode([ActionItem].self, from: $0) } ?? []
+        note.summaryGeneratedAt = date(row, "summaryGeneratedAt")
         if let existing {
             note.stuck = existing.stuck
             note.pinned = existing.pinned
@@ -228,7 +236,8 @@ extension SyncKind {
         case .note:
             return ["text", "createdAt", "isTask", "done", "dueAllDay", "richText", "completedAt", "dueAt",
                     "doneChangedAt",
-                    "sourceTranscriptID", "sourceActionItem"]
+                    "sourceTranscriptID", "sourceActionItem",
+                    "tags", "summary", "actionItems", "summaryGeneratedAt"]
         case .transcript:
             return ["createdAt", "source", "title", "text", "rawText", "fileName", "durationSec", "summary",
                     "actionItems", "summaryGeneratedAt", "styleName", "styleID"]
@@ -256,7 +265,7 @@ public enum SyncConflict {
     /// that is judged by its own timestamp and survives whichever row wins
     /// the rest:
     ///
-    /// - **A transcript's summary**, so regenerating a summary on one device
+    /// - **A summary** (on a transcript or on a note), so regenerating a summary on one device
     ///   never loses a title edited on the other.
     /// - **A task's tick**, so a task ticked in the phone's widget (which can
     ///   wait hours to upload) and the same task's text edited on the Mac in
@@ -273,7 +282,10 @@ public enum SyncConflict {
         }
         switch keep.kind {
         case .transcript: carry(["summary", "actionItems", "summaryGeneratedAt"], judgedBy: "summaryGeneratedAt")
-        case .note:       carry(["done", "completedAt", "doneChangedAt"], judgedBy: "doneChangedAt")
+        case .note:
+            carry(["done", "completedAt", "doneChangedAt"], judgedBy: "doneChangedAt")
+            // A spoken note can carry a summary too, judged the same way.
+            carry(["summary", "actionItems", "summaryGeneratedAt"], judgedBy: "summaryGeneratedAt")
         case .dictionaryEntry, .style: break
         }
         return (keep, winner)
