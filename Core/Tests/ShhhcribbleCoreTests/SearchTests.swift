@@ -163,4 +163,30 @@ final class SearchTests: XCTestCase {
         let grouped = Search.results(for: "pricing", transcripts: [], notes: [note("\npricing in the body")])
         XCTAssertEqual(grouped[.notes]?.first?.title.plain, "New note")
     }
+
+    // MARK: - One name for what you keep (2026-11-20)
+
+    func testDocumentsAreShownUnderNotesByDate() {
+        func result(_ category: SearchCategory, at seconds: TimeInterval) -> SearchResult {
+            let blank = SearchSnippet(leading: "", match: "x", trailing: "")
+            return SearchResult(id: UUID(), category: category, date: Date(timeIntervalSince1970: seconds),
+                                title: blank, body: blank, isAnchored: category != .dictations)
+        }
+        let grouped: [SearchCategory: [SearchResult]] = [
+            .notes: [result(.notes, at: 300), result(.notes, at: 100)],
+            .documents: [result(.documents, at: 200)],
+            .dictations: [result(.dictations, at: 400)],
+        ]
+        let sections = Search.sections(grouped)
+        XCTAssertEqual(sections.map(\.title), ["Notes", "Dictations"])
+        XCTAssertEqual(sections[0].results.map(\.category), [.notes, .documents, .notes])
+        XCTAssertEqual(sections.reduce(0) { $0 + $1.results.count }, Search.total(grouped))
+    }
+
+    func testAnEmptyGroupHasNoHeading() {
+        XCTAssertEqual(Search.sections([:]), [])
+        let blank = SearchSnippet(leading: "", match: "x", trailing: "")
+        let only = SearchResult(id: UUID(), category: .documents, date: Date(), title: blank, body: blank, isAnchored: true)
+        XCTAssertEqual(Search.sections([.documents: [only]]).map(\.title), ["Notes"])
+    }
 }

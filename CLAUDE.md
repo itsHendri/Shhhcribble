@@ -131,6 +131,24 @@ Built for the iPhone app, whose widget and keyboard open the same file as the ap
 - An adversarial review found seven real gaps the same day; all are fixed with tests except the picture loss in `appendToNote`, which is written at the method and has no caller on the Mac yet.
 - Pinned by `SharedStoreTests` (21 tests). No audio-path touch.
 
+### Recently Deleted: a bin for notes, in the shared library (2026-11-20)
+
+Hendri's ruling in the iPhone session: deleting a note gets Undo plus a Recently Deleted bin. The bin is a state of the row, so it syncs and works from either device.
+
+- **Schema v19** adds `notes.deletedAt` (in the bin since) and `notes.trashChangedAt` (last time it went in or came out). Sync will judge the bin by `trashChangedAt`, the same way it judges a tick by `doneChangedAt`, so a note binned on one device and edited on another keeps the edit and stays binned. That mapping is not written yet: it goes into the sync branch when that branch is next brought up to main.
+- **`notes` means live notes; `trashedNotes` is the bin**, most recently binned first. Nothing that reads `notes` (the shelf, stickies, alerts, search, the widget through `LibraryReader`) needs a filter, so none can forget one.
+- **Only `trashNote` and `restoreNote` write the two columns.** `updateNote` leaves them alone, so a save from an old copy can neither take a note out of the bin nor put one in. Binning is not an edit: `modifiedAt` stays.
+- **Binning takes the note off the screen** (`stuck` cleared), so a restored note does not pop back up as a sticky.
+- **Positions stay dense among live notes.** A binned row keeps its old position and may share it with a live one; the loader splits them first and breaks ties by id. Restoring puts the note at the end.
+- **Expiry: 30 days, purged whenever the library is opened** (`makeDefault`). A purge and `emptyTrash` are real deletes, and so is `deleteNote`, which now works on either list.
+- **`addNoteIfAbsent` counts the bin**, so a recorder note the user binned does not come back when the other device delivers it again.
+- **The Mac still deletes for good.** It has no bin screen yet, and a delete that went to an invisible bin would look like a delete that did nothing. When the Mac gets a bin screen, its delete moves to `trashNote`. Notes the phone bins disappear from the Mac's lists as they should.
+- **An import closes position gaps and purges** (`mergeLibrary`): imported rows are numbered after every row here, binned ones included, so live positions are renumbered afterwards.
+- **`emptyTrash` deletes only the ids in `trashedNotes`**, the list the user confirmed, never a row another process binned a moment ago.
+- **Known, accepted:** a binned note does not count as "already added" for `promoteActionItem` (adding the item again makes a new note); and on the Mac, binned rows that arrive through an import are invisible until they expire, while the import toast and Backup page count them.
+- **Sync must read the bin too.** On the sync branch, `syncRows` built from `notes` alone would read every binned note as deleted and send a real delete. When the branch is brought up to main it reads both lists.
+- Pinned by `RecentlyDeletedTests` (17 tests). An adversarial review the same day found an import ordering gap and four smaller ones; all fixed.
+
 ### AudioRecorder: fresh AVAudioEngine per recording, no voice processing
 **Why:** `stop()` reallocates the engine instance on every call, so `start()` always binds to the current default input device. Hardware re-binding is "free" — a rebooted AirPods reconnect, a Continuity Mic swap, a sleep/wake cycle all heal themselves on the next hotkey press without any explicit listener. Pays ~100–200 ms cold-start per recording for bulletproof lifecycle.
 
@@ -545,6 +563,8 @@ the accent — the one place accent lands on content, which is what makes it rea
 as "this is why you're seeing this". Esc or the pill's ✕ restores the day, and
 the date navigator steps aside while searching (it's meaningless against results
 spanning every day).
+
+**One name since 2026-11-20 (Hendri's ruling): the results show two groups, Notes then Dictations.** A transcribed file or call is listed under Notes by date with a small glyph (`Search.sections`). `SearchCategory.documents` stays in the code because opening one leads to a different reader. The word 'document' no longer appears in the interface; don't bring a Documents heading back. The paragraph below predates this where it says three groups. Not seen running yet.
 
 - **The Notes and Documents pills stay inline filters.** Cross-category results
   only make sense where the category *is* the structure; in a single-type list a
