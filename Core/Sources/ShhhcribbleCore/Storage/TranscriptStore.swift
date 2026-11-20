@@ -212,6 +212,24 @@ public struct Note: Identifiable, Equatable {
     /// never syncs. Cleared whenever `dueAt` changes, which re-arms it.
     public var reminderFiredAt: Date? = nil
 
+    // Where a note came from, and what a spoken "Meeting" carries (2026-11-19).
+
+    /// How the note was made. `typed` covers everything written by hand.
+    public var origin: NoteOrigin = .typed
+    /// The recorder's name, or on the iPhone which trigger started the note.
+    public var originDetail: String? = nil
+    /// What was said, before the keyword was stripped and the text cleaned.
+    /// It is what "Make it a plain note" restores.
+    public var rawText: String? = nil
+    public var durationSec: Double? = nil
+    /// A spoken meeting. `eventState` nil means this note is not one.
+    /// `pending` waits for a yes inside the app; nothing is in the calendar
+    /// and nobody is invited until it is confirmed.
+    public var eventState: NoteEventState? = nil
+    public var eventStart: Date? = nil
+    public var eventEnd: Date? = nil
+    public var eventAllDay: Bool = false
+
     /// Free labels. The iPhone app shows and edits them; the Mac carries them
     /// and does not show them yet.
     public var tags: [String] = []
@@ -233,6 +251,21 @@ public struct Note: Identifiable, Equatable {
         self.modifiedAt = modifiedAt
         self.text = text
     }
+}
+
+/// How a note came to be.
+public enum NoteOrigin: String, Equatable, Sendable {
+    case typed, phone, recorder, actionItem
+}
+
+/// Where a spoken meeting stands.
+public enum NoteEventState: String, Equatable, Sendable {
+    /// Heard, waiting for a yes.
+    case pending
+    /// Written to the calendar.
+    case confirmed
+    /// "Not a meeting": kept as a plain note.
+    case dismissed
 }
 
 /// Row counts per table: what a backup is verified against and what the
@@ -918,8 +951,9 @@ public final class TranscriptStore: ObservableObject {
         (id, createdAt, modifiedAt, text, richText,
          pinned, pinX, pinY, pinW, pinH, sourceTranscriptID, sourceActionItem, position, stuck,
          isTask, done, completedAt, dueAt, dueAllDay, reminderFiredAt, doneChangedAt,
-         tags, summary, actionItems, summaryGeneratedAt)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+         tags, summary, actionItems, summaryGeneratedAt,
+         origin, originDetail, rawText, durationSec, eventState, eventStart, eventEnd, eventAllDay)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
         """, bind: { stmt in
             sqlite3_bind_text(stmt, 1, note.id.uuidString, -1, Self.SQLITE_TRANSIENT)
             sqlite3_bind_double(stmt, 2, note.createdAt.timeIntervalSince1970)
@@ -946,6 +980,14 @@ public final class TranscriptStore: ObservableObject {
             self.bindOptionalText(stmt, 23, note.summary)
             self.bindOptionalText(stmt, 24, ActionItemCoding.encode(note.actionItems))
             self.bindOptionalDate(stmt, 25, note.summaryGeneratedAt)
+            sqlite3_bind_text(stmt, 26, note.origin.rawValue, -1, Self.SQLITE_TRANSIENT)
+            self.bindOptionalText(stmt, 27, note.originDetail)
+            self.bindOptionalText(stmt, 28, note.rawText)
+            self.bindOptionalDouble(stmt, 29, note.durationSec)
+            self.bindOptionalText(stmt, 30, note.eventState?.rawValue)
+            self.bindOptionalDate(stmt, 31, note.eventStart)
+            self.bindOptionalDate(stmt, 32, note.eventEnd)
+            sqlite3_bind_int(stmt, 33, note.eventAllDay ? 1 : 0)
         }) else { return }
         notes.append(note)
     }
@@ -980,7 +1022,9 @@ public final class TranscriptStore: ObservableObject {
         pinned = ?, pinX = ?, pinY = ?, pinW = ?, pinH = ?,
         sourceTranscriptID = ?, sourceActionItem = ?, stuck = ?,
         isTask = ?, done = ?, completedAt = ?, dueAt = ?, dueAllDay = ?, reminderFiredAt = ?,
-        doneChangedAt = ?, tags = ?, summary = ?, actionItems = ?, summaryGeneratedAt = ?
+        doneChangedAt = ?, tags = ?, summary = ?, actionItems = ?, summaryGeneratedAt = ?,
+        origin = ?, originDetail = ?, rawText = ?, durationSec = ?,
+        eventState = ?, eventStart = ?, eventEnd = ?, eventAllDay = ?
         WHERE id = ?;
         """, bind: { stmt in
             sqlite3_bind_double(stmt, 1, updated.modifiedAt.timeIntervalSince1970)
@@ -1005,7 +1049,15 @@ public final class TranscriptStore: ObservableObject {
             self.bindOptionalText(stmt, 20, updated.summary)
             self.bindOptionalText(stmt, 21, ActionItemCoding.encode(updated.actionItems))
             self.bindOptionalDate(stmt, 22, updated.summaryGeneratedAt)
-            sqlite3_bind_text(stmt, 23, updated.id.uuidString, -1, Self.SQLITE_TRANSIENT)
+            sqlite3_bind_text(stmt, 23, updated.origin.rawValue, -1, Self.SQLITE_TRANSIENT)
+            self.bindOptionalText(stmt, 24, updated.originDetail)
+            self.bindOptionalText(stmt, 25, updated.rawText)
+            self.bindOptionalDouble(stmt, 26, updated.durationSec)
+            self.bindOptionalText(stmt, 27, updated.eventState?.rawValue)
+            self.bindOptionalDate(stmt, 28, updated.eventStart)
+            self.bindOptionalDate(stmt, 29, updated.eventEnd)
+            sqlite3_bind_int(stmt, 30, updated.eventAllDay ? 1 : 0)
+            sqlite3_bind_text(stmt, 31, updated.id.uuidString, -1, Self.SQLITE_TRANSIENT)
         }) else { return }
         notes[idx] = updated
     }

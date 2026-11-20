@@ -256,6 +256,32 @@ final class SharedStoreTests: XCTestCase {
         XCTAssertEqual(saved.completedAt, when)
     }
 
+    func testAPhoneNoteKeepsWhereItCameFrom() {
+        let id: UUID
+        do {
+            let store = TranscriptStore(path: path)
+            var note = Note(text: "Cleaned words.")
+            note.origin = .phone
+            note.originDetail = "controlCenter"
+            note.rawText = "um cleaned words"
+            note.durationSec = 12.5
+            store.addNote(note)
+            id = note.id
+            var edited = store.notes[0]
+            edited.text = "Cleaned words, edited."
+            store.updateNote(edited)
+        }
+        let reopened = TranscriptStore(path: path).notes.first { $0.id == id }
+        XCTAssertEqual(reopened?.origin, .phone)
+        XCTAssertEqual(reopened?.originDetail, "controlCenter")
+        XCTAssertEqual(reopened?.rawText, "um cleaned words")
+        XCTAssertEqual(reopened?.durationSec, 12.5)
+        XCTAssertEqual(reopened?.text, "Cleaned words, edited.")
+        // The widget's "latest note" line shows the duration.
+        XCTAssertEqual(LibraryReader(path: path).recentNotes(limit: 1).first?.durationSec, 12.5)
+        XCTAssertEqual(Note(text: "Typed").origin, .typed)
+    }
+
     func testTheReaderLeavesStylingBehind() {
         let store = TranscriptStore(path: path)
         var note = Note(text: "With a picture")
