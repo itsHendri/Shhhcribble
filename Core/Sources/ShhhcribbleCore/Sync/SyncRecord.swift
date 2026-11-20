@@ -77,6 +77,8 @@ public enum SyncMapper {
         if let v = note.sourceTranscriptID { f["sourceTranscriptID"] = .string(v.uuidString) }
         if let v = note.sourceActionItem { f["sourceActionItem"] = .string(v) }
         if let json = TagCoding.encode(note.tags) { f["tags"] = .string(json) }
+        if let v = note.deletedAt { f["deletedAt"] = .double(v.timeIntervalSince1970) }
+        if let v = note.trashChangedAt { f["trashChangedAt"] = .double(v.timeIntervalSince1970) }
         if let v = note.summary { f["summary"] = .string(v) }
         if !note.actionItems.isEmpty, let json = try? JSONEncoder().encode(note.actionItems) { f["actionItems"] = .data(json) }
         if let v = note.summaryGeneratedAt { f["summaryGeneratedAt"] = .double(v.timeIntervalSince1970) }
@@ -106,11 +108,14 @@ public enum SyncMapper {
         note.sourceActionItem = string(row, "sourceActionItem")
         note.richText = data(row, "richText")
         note.tags = TagCoding.decode(string(row, "tags"))
+        note.deletedAt = date(row, "deletedAt")
+        note.trashChangedAt = date(row, "trashChangedAt")
         note.summary = string(row, "summary")
         note.actionItems = data(row, "actionItems").flatMap { try? JSONDecoder().decode([ActionItem].self, from: $0) } ?? []
         note.summaryGeneratedAt = date(row, "summaryGeneratedAt")
         if let existing {
-            note.stuck = existing.stuck
+            // A note that arrives in the bin leaves the screen here too.
+            note.stuck = note.isTrashed ? false : existing.stuck
             note.pinned = existing.pinned
             note.pinX = existing.pinX; note.pinY = existing.pinY
             note.pinW = existing.pinW; note.pinH = existing.pinH
@@ -237,7 +242,8 @@ extension SyncKind {
             return ["text", "createdAt", "isTask", "done", "dueAllDay", "richText", "completedAt", "dueAt",
                     "doneChangedAt",
                     "sourceTranscriptID", "sourceActionItem",
-                    "tags", "summary", "actionItems", "summaryGeneratedAt"]
+                    "tags", "summary", "actionItems", "summaryGeneratedAt",
+                    "deletedAt", "trashChangedAt"]
         case .transcript:
             return ["createdAt", "source", "title", "text", "rawText", "fileName", "durationSec", "summary",
                     "actionItems", "summaryGeneratedAt", "styleName", "styleID"]
@@ -286,6 +292,10 @@ public enum SyncConflict {
             carry(["done", "completedAt", "doneChangedAt"], judgedBy: "doneChangedAt")
             // A spoken note can carry a summary too, judged the same way.
             carry(["summary", "actionItems", "summaryGeneratedAt"], judgedBy: "summaryGeneratedAt")
+            // The bin, so a note binned on one device and edited on another
+            // keeps the edit and stays in the bin (or comes out, if that was
+            // the later move).
+            carry(["deletedAt", "trashChangedAt"], judgedBy: "trashChangedAt")
         case .dictionaryEntry, .style: break
         }
         return (keep, winner)

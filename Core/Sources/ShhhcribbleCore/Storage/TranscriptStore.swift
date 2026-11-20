@@ -1313,7 +1313,7 @@ public final class TranscriptStore: ObservableObject {
         return expired.count
     }
 
-    private func setTrashState(id: UUID, deletedAt: Date?, changedAt: Date, clearStuck: Bool, position: Int? = nil) -> Bool {
+    func setTrashState(id: UUID, deletedAt: Date?, changedAt: Date, clearStuck: Bool, position: Int? = nil) -> Bool {
         exec("""
         UPDATE notes SET deletedAt = ?, trashChangedAt = ?,
         stuck = CASE WHEN ? THEN 0 ELSE stuck END,
@@ -1459,7 +1459,7 @@ public final class TranscriptStore: ObservableObject {
         }
     }
 
-    private func renumberNotePositions(from start: Int) {
+    func renumberNotePositions(from start: Int) {
         guard start < notes.count else { return }
         for i in start..<notes.count { persistNotePosition(at: i) }
     }
@@ -2228,7 +2228,7 @@ public final class TranscriptStore: ObservableObject {
     /// `reloadNotesTable` to avoid colliding with the transcript-notes column
     /// vocabulary — `updateNotes(id:notes:)` writes a transcript's free-text
     /// notes, an unrelated concept.)
-    private func reloadNotesTable() {
+    func reloadNotesTable() {
         var rows: [Note] = []
         var binned: [Note] = []
         // The id breaks a tie in position, so the order cannot change between

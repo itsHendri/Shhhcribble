@@ -146,7 +146,7 @@ Hendri's ruling in the iPhone session: deleting a note gets Undo plus a Recently
 - **An import closes position gaps and purges** (`mergeLibrary`): imported rows are numbered after every row here, binned ones included, so live positions are renumbered afterwards.
 - **`emptyTrash` deletes only the ids in `trashedNotes`**, the list the user confirmed, never a row another process binned a moment ago.
 - **Known, accepted:** a binned note does not count as "already added" for `promoteActionItem` (adding the item again makes a new note); and on the Mac, binned rows that arrive through an import are invisible until they expire, while the import toast and Backup page count them.
-- **Sync must read the bin too.** On the sync branch, `syncRows` built from `notes` alone would read every binned note as deleted and send a real delete. When the branch is brought up to main it reads both lists.
+- **Sync reads the bin too** (sync branch): `syncRows` covers `notes` and `trashedNotes`, so a binned note is a row, never an inferred delete. The two bin columns travel and are judged by `trashChangedAt`. A remote row can move a note into or out of the bin (`applyRemoteNote`).
 - Pinned by `RecentlyDeletedTests` (17 tests). An adversarial review the same day found an import ordering gap and four smaller ones; all fixed.
 
 ### AudioRecorder: fresh AVAudioEngine per recording, no voice processing

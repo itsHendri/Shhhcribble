@@ -398,4 +398,53 @@ final class SyncTests: XCTestCase {
         XCTAssertEqual(note.summary, "Made on the phone.")
         edited.summary = nil
     }
+
+    // MARK: - Recently Deleted (2026-11-20)
+
+    func testABinnedNoteIsStillARowNotADelete() {
+        let store = TranscriptStore(path: ":memory:")
+        let note = Note(text: "In the bin")
+        store.addNote(note)
+        store.trashNote(id: note.id)
+        let rows = store.syncRows(includeDictations: true)
+        let row = rows.first { $0.id == note.id }
+        XCTAssertNotNil(row, "a binned note must not read as deleted")
+        XCTAssertNotNil(row?.fields["deletedAt"])
+    }
+
+    func testTheBinTravelsBothWays() {
+        let store = TranscriptStore(path: ":memory:")
+        let base = Date(timeIntervalSince1970: 1_800_000_000)
+        let note = Note(createdAt: base, modifiedAt: base, text: "Shared")
+        store.addNote(note)
+
+        var binned = note
+        binned.deletedAt = base.addingTimeInterval(10)
+        binned.trashChangedAt = base.addingTimeInterval(10)
+        store.applyRemote(SyncMapper.row(for: binned), systemFields: nil)
+        XCTAssertTrue(store.notes.isEmpty)
+        XCTAssertEqual(store.trashedNotes.map(\.id), [note.id])
+
+        var restored = binned
+        restored.deletedAt = nil
+        restored.trashChangedAt = base.addingTimeInterval(20)
+        restored.text = "Shared, edited while out"
+        restored.modifiedAt = base.addingTimeInterval(20)
+        store.applyRemote(SyncMapper.row(for: restored), systemFields: nil)
+        XCTAssertEqual(store.notes.map(\.text), ["Shared, edited while out"])
+        XCTAssertTrue(store.trashedNotes.isEmpty)
+    }
+
+    func testABinOnOneDeviceAndAnEditOnAnotherBothSurvive() {
+        let base = Date(timeIntervalSince1970: 1_800_000_000)
+        var binnedHere = Note(createdAt: base, modifiedAt: base, text: "Original")
+        binnedHere.deletedAt = base.addingTimeInterval(50)
+        binnedHere.trashChangedAt = base.addingTimeInterval(50)
+        let editedThere = Note(id: binnedHere.id, createdAt: base, modifiedAt: base.addingTimeInterval(100), text: "Edited")
+
+        let merged = SyncConflict.merged(local: SyncMapper.row(for: binnedHere), remote: SyncMapper.row(for: editedThere)).row
+        let note = SyncMapper.note(from: merged, existing: nil)
+        XCTAssertEqual(note.text, "Edited")
+        XCTAssertTrue(note.isTrashed)
+    }
 }
