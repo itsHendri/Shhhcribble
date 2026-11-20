@@ -16,7 +16,8 @@ enum NoteRow {
     id, createdAt, modifiedAt, text, richText,
     pinned, pinX, pinY, pinW, pinH, sourceTranscriptID, sourceActionItem, stuck,
     isTask, done, completedAt, dueAt, dueAllDay, reminderFiredAt, doneChangedAt,
-    tags, summary, actionItems, summaryGeneratedAt
+    tags, summary, actionItems, summaryGeneratedAt,
+    origin, originDetail, rawText, durationSec, eventState, eventStart, eventEnd, eventAllDay
     """
 
     /// The same columns with nothing read for `richText`, for a reader that
@@ -52,6 +53,14 @@ enum NoteRow {
         note.summary = SQLiteColumn.text(stmt, 21)
         note.actionItems = ActionItemCoding.decode(SQLiteColumn.text(stmt, 22))
         note.summaryGeneratedAt = SQLiteColumn.date(stmt, 23)
+        note.origin = SQLiteColumn.text(stmt, 24).flatMap(NoteOrigin.init(rawValue:)) ?? .typed
+        note.originDetail = SQLiteColumn.text(stmt, 25)
+        note.rawText = SQLiteColumn.text(stmt, 26)
+        note.durationSec = SQLiteColumn.double(stmt, 27)
+        note.eventState = SQLiteColumn.text(stmt, 28).flatMap(NoteEventState.init(rawValue:))
+        note.eventStart = SQLiteColumn.date(stmt, 29)
+        note.eventEnd = SQLiteColumn.date(stmt, 30)
+        note.eventAllDay = sqlite3_column_int(stmt, 31) != 0
         return note
     }
 }
