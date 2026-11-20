@@ -78,6 +78,21 @@ public struct SearchResult: Identifiable, Equatable {
     }
 }
 
+/// One headed group in the results view.
+///
+/// **The app has one name for what you keep: Notes** (Hendri's ruling,
+/// 2026-11-20). A transcribed file or call is stored as a document, and
+/// `SearchCategory.documents` still says so, because opening one leads to a
+/// different reader. But it is shown under Notes, mixed in by date, with only
+/// a small glyph saying it came from audio. Don't bring a "Documents" heading
+/// back.
+public struct SearchSection: Identifiable, Equatable {
+    public let title: String
+    public let icon: String
+    public let results: [SearchResult]
+    public var id: String { title }
+}
+
 /// Cross-category search over the whole library.
 ///
 /// **Only Today searches across categories.** The Notes and Documents pills
@@ -128,6 +143,22 @@ public enum Search {
             grouped[key]?.sort { ($0.date, $0.id.uuidString) > ($1.date, $1.id.uuidString) }
         }
         return grouped
+    }
+
+    /// The groups to show, in order: Notes (notes and documents together,
+    /// newest first), then Dictations. A group with nothing in it is left out.
+    public static func sections(_ grouped: [SearchCategory: [SearchResult]]) -> [SearchSection] {
+        let kept = ((grouped[.notes] ?? []) + (grouped[.documents] ?? []))
+            .sorted { ($0.date, $0.id.uuidString) > ($1.date, $1.id.uuidString) }
+        let said = grouped[.dictations] ?? []
+        var sections: [SearchSection] = []
+        if !kept.isEmpty {
+            sections.append(SearchSection(title: SearchCategory.notes.title, icon: SearchCategory.notes.icon, results: kept))
+        }
+        if !said.isEmpty {
+            sections.append(SearchSection(title: SearchCategory.dictations.title, icon: SearchCategory.dictations.icon, results: said))
+        }
+        return sections
     }
 
     /// Total across every category — the count shown beside the query.

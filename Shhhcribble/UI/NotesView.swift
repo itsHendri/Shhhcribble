@@ -92,7 +92,7 @@ struct NotesView: View {
     private func listColumn(rows: [NoteOrDocument],
                             groups: (onScreen: [NoteOrDocument], rest: [NoteOrDocument])) -> some View {
         VStack(spacing: 0) {
-            SearchPill(text: $search, prompt: "Search notes and documents")
+            SearchPill(text: $search, prompt: "Search notes")
             List {
                 if case let .running(name, index, total, progress) = fileTranscriber.status {
                     progressBanner(name: name, index: index, total: total, progress: progress)
@@ -203,7 +203,7 @@ struct NotesView: View {
             ContentUnavailableView(
                 "Select something to read",
                 systemImage: "text.cursor",
-                description: Text("Pick a note or a document from the list, or add a new note.")
+                description: Text("Pick a note from the list, or add a new one.")
             )
         }
     }

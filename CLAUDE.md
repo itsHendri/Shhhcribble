@@ -524,6 +524,8 @@ as "this is why you're seeing this". Esc or the pill's ✕ restores the day, and
 the date navigator steps aside while searching (it's meaningless against results
 spanning every day).
 
+**One name since 2026-11-20 (Hendri's ruling): the results show two groups, Notes then Dictations.** A transcribed file or call is listed under Notes by date with a small glyph (`Search.sections`). `SearchCategory.documents` stays in the code because opening one leads to a different reader. The word 'document' no longer appears in the interface; don't bring a Documents heading back. The paragraph below predates this where it says three groups. Not seen running yet.
+
 - **The Notes and Documents pills stay inline filters.** Cross-category results
   only make sense where the category *is* the structure; in a single-type list a
   result you can't see the category of is just a missing row.
