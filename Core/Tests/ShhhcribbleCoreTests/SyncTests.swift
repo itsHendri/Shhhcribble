@@ -447,4 +447,10 @@ final class SyncTests: XCTestCase {
         XCTAssertEqual(note.text, "Edited")
         XCTAssertTrue(note.isTrashed)
     }
+
+    func testATestBuildCannotReachCloudKit() {
+        // Neither this test host nor `swift test` carries the iCloud
+        // entitlement, so sync must refuse before touching CloudKit.
+        XCTAssertFalse(LibrarySync.buildCanUseCloudKit)
+    }
 }

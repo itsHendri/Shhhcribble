@@ -88,7 +88,9 @@ Step 7. The Mac is the first receiver for the pocket recorder (see the ecosystem
 - **Not built yet, waiting on the tasks design pick:** the screen for a pending meeting and its confirm, writing the confirmed event to the calendar (EventKit; it needs the calendar usage string and, under Hardened Runtime, the calendar entitlement, the same invisible-in-Debug trap as Apple Events), the "Make it a plain note" and Listen controls. Until the task screens exist, a recorder task shows on the Notes shelf as a note.
 - 21 tests against a fake mailbox, plus the keyword tests. **Never run against a real mailbox or a real recorder.**
 
-### Sync: CKSyncEngine over the SQLite store, opt-in (2026-11-19, on a branch, NOT proven against iCloud)
+### Sync: CKSyncEngine over the SQLite store, opt-in (2026-11-19, merged 2026-11-20, NOT proven against iCloud)
+
+**Merged into main on 2026-11-20** so the iPhone app can make the first real run (Hendri: "Start sync", in the iPhone session). Off by default. On the Mac every build without the iCloud entitlement (all of today's) shows "Sync is not available in this build" on the Sync page and never touches CloudKit. **On iOS the app must set `LibrarySync.appDeclaresCloudKit = true` in the build that carries the entitlement**; iOS has no public way to read its own entitlements, and the default is false so an unentitled build cannot crash on `CKContainer(identifier:)`.
 
 Step 6b. Code in [Core/Sources/ShhhcribbleCore/Sync/](Core/Sources/ShhhcribbleCore/Sync/): `SyncRecord.swift` (the pure model), `SyncStore.swift` (the store's side), `LibrarySync.swift` (CloudKit). The page is [UI/SyncSettingsView.swift](Shhhcribble/UI/SyncSettingsView.swift). **It lives on branch `shhhcribble/sync` and is not merged**, because the engine cannot run without a signed build that carries a provisioning profile (step 6a), and the profile needs Hendri's clicks in the Developer portal. Everything that can be proven without an account is: 21 tests, with real `CKRecord` objects.
 

@@ -169,15 +169,25 @@ public final class LibrarySync: ObservableObject {
     /// iCloud entitlement (every Debug and CI build, and any release made
     /// without a provisioning profile) must not touch CloudKit: creating a
     /// container without the entitlement raises an exception.
+    ///
+    /// On the Mac the build is asked directly. iOS has no public way for an
+    /// app to read its own entitlements, so there the app says so itself:
+    /// set `appDeclaresCloudKit` to true in the build that carries the iCloud
+    /// entitlement. It is false by default, so a build that never sets it can
+    /// never reach `CKContainer(identifier:)` and crash.
     public static var buildCanUseCloudKit: Bool {
         #if os(macOS)
         guard let task = SecTaskCreateFromSelf(nil) else { return false }
         let value = SecTaskCopyValueForEntitlement(task, "com.apple.developer.icloud-services" as CFString, nil)
         return (value as? [String])?.contains("CloudKit") ?? false
         #else
-        return true
+        return appDeclaresCloudKit
         #endif
     }
+
+    /// iOS only: the app's own word that this build carries the iCloud
+    /// entitlement. Ignored on the Mac. See `buildCanUseCloudKit`.
+    public static var appDeclaresCloudKit = false
 
     // MARK: Turning it on and off
 
