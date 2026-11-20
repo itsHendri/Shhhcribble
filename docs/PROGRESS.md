@@ -19,6 +19,7 @@ Status per step of the running order in [ROADMAP.md](ROADMAP.md).
 | 5 Shared core package | merged into `main`: `Core/` (`ShhhcribbleCore`), 16 files moved, linked statically, builds for iOS, 209 package tests plus 247 app tests | nothing. The iPhone session can adopt it |
 | Keyword and spoken-date reader | merged into `main`: `SpokenIntent` and `SpokenDate` in the core, 18 tests. Not called by the app yet; the receiver (step 7) uses it | nothing |
 | Shared store (2026-11-20) | write-ahead logging, `LibraryReader` for a widget or keyboard, the change signal, schema v16 to v18 (the sync and recorder table changes brought forward, then tags and a summary on notes), tests no longer open the real library, `appendToNote`, `addNoteIfAbsent`. The product split is not done | nothing |
+| Recently Deleted (2026-11-20) | schema v19, bin in the shared store, widget skips it. Mac delete unchanged; sync mapping goes into the sync branch | nothing |
 | 4 Tasks, screens | not started | Hendri's pick on the Design canvas (page `? Review`) |
 
 ## Earlier notes (moved from CLAUDE.md)

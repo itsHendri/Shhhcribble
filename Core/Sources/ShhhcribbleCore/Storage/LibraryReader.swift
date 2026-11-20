@@ -22,6 +22,9 @@ public enum LibraryChangeSignal {
 /// loads nothing at start, asks only limited questions, and offers the two
 /// writes an extension needs: tick a task, and save a dictation.
 ///
+/// Notes in the Recently Deleted bin are invisible here, in every read and
+/// to the tick: to a widget a binned task is gone.
+///
 /// A note read here never carries `richText` (the Mac's styling, which can
 /// hold whole pictures): a widget has no use for it and no memory to spare.
 ///
@@ -90,13 +93,13 @@ public final class LibraryReader: @unchecked Sendable {
     /// Tasks that are not done, the ones due soonest first, then the ones
     /// with no date in the order they were made.
     public func openTasks(limit: Int = 20) -> [Note] {
-        notes(where: "isTask = 1 AND done = 0",
+        notes(where: "isTask = 1 AND done = 0 AND deletedAt IS NULL",
               orderBy: "dueAt IS NULL, dueAt ASC, createdAt ASC", limit: limit)
     }
 
     /// How many tasks are not done.
     public func openTaskCount() -> Int {
-        count("SELECT COUNT(*) FROM notes WHERE isTask = 1 AND done = 0;")
+        count("SELECT COUNT(*) FROM notes WHERE isTask = 1 AND done = 0 AND deletedAt IS NULL;")
     }
 
     /// How many open tasks were due before today began. The same line the
@@ -104,19 +107,19 @@ public final class LibraryReader: @unchecked Sendable {
     /// is "today", not "overdue", in both places.
     public func overdueTaskCount(asOf now: Date = Date(), calendar: Calendar = .current) -> Int {
         let startOfToday = calendar.startOfDay(for: now).timeIntervalSince1970
-        return count("SELECT COUNT(*) FROM notes WHERE isTask = 1 AND done = 0 AND dueAt IS NOT NULL AND dueAt < \(startOfToday);")
+        return count("SELECT COUNT(*) FROM notes WHERE isTask = 1 AND done = 0 AND deletedAt IS NULL AND dueAt IS NOT NULL AND dueAt < \(startOfToday);")
     }
 
     /// Plain notes (not tasks), the most recently changed first.
     public func recentNotes(limit: Int = 10) -> [Note] {
-        notes(where: "isTask = 0", orderBy: "modifiedAt DESC, id DESC", limit: limit)
+        notes(where: "isTask = 0 AND deletedAt IS NULL", orderBy: "modifiedAt DESC, id DESC", limit: limit)
     }
 
     public func note(id: UUID) -> Note? {
         withLock {
             guard checkUsable() else { return nil }
             var found: Note?
-            query("SELECT \(NoteRow.columnsWithoutRichText) FROM notes WHERE id = ? LIMIT 1;", bind: { stmt in
+            query("SELECT \(NoteRow.columnsWithoutRichText) FROM notes WHERE id = ? AND deletedAt IS NULL LIMIT 1;", bind: { stmt in
                 sqlite3_bind_text(stmt, 1, id.uuidString, -1, Self.SQLITE_TRANSIENT)
             }) { found = NoteRow.decode($0) }
             return found
@@ -134,7 +137,7 @@ public final class LibraryReader: @unchecked Sendable {
             guard checkUsable() else { return false }
             return run("""
             UPDATE notes SET done = ?, completedAt = ?, doneChangedAt = ?, modifiedAt = ?
-            WHERE id = ? AND isTask = 1 AND done != ?;
+            WHERE id = ? AND isTask = 1 AND done != ? AND deletedAt IS NULL;
             """) { stmt in
                 let stamp = now.timeIntervalSince1970
                 sqlite3_bind_int(stmt, 1, done ? 1 : 0)
@@ -223,5 +226,5 @@ public final class LibraryReader: @unchecked Sendable {
 /// `latestSchemaVersion` is the same value; it is defined from this one so the
 /// two cannot drift.
 public enum LibrarySchema {
-    public static let version: Int32 = 18
+    public static let version: Int32 = 19
 }

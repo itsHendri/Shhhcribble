@@ -230,6 +230,22 @@ public struct Note: Identifiable, Equatable {
     public var eventEnd: Date? = nil
     public var eventAllDay: Bool = false
 
+    // Recently Deleted (Hendri's ruling, 2026-11-20, from the iPhone app).
+    // A deleted note waits in a bin for 30 days on every device before it is
+    // really gone. Both fields are written only by `trashNote` and
+    // `restoreNote`, never by `updateNote`, so saving an edit from an old
+    // copy can never take a note out of the bin or put it in.
+
+    /// When the note was put in the bin. Nil for a live note.
+    public var deletedAt: Date? = nil
+    /// When it last went into the bin or came out, in either direction. Sync
+    /// judges the bin by this and not by the row's edit time, the same way it
+    /// judges a tick by `doneChangedAt`: a note binned on the phone and edited
+    /// on the Mac keeps the edit and stays in the bin.
+    public var trashChangedAt: Date? = nil
+
+    public var isTrashed: Bool { deletedAt != nil }
+
     /// Free labels. The iPhone app shows and edits them; the Mac carries them
     /// and does not show them yet.
     public var tags: [String] = []
@@ -359,6 +375,14 @@ public final class TranscriptStore: ObservableObject {
     /// bind to this.
     @Published public private(set) var notes: [Note] = []
 
+    /// The Recently Deleted bin, most recently binned first. Never part of
+    /// `notes`: everything that reads `notes` (the shelf, stickies, alerts,
+    /// search, the widget) sees live notes only, with no filter to forget.
+    @Published public private(set) var trashedNotes: [Note] = []
+
+    /// How long a binned note waits before it is really deleted.
+    public nonisolated static let trashRetentionDays = 30
+
     /// Styles in case-insensitive alphabetical order — the display order for the
     /// picker, the Styles list, and the menu-bar quick-pick. (Ordering is purely a
     /// display choice; the stored array is unordered as far as the UI is concerned.)
@@ -415,6 +439,7 @@ public final class TranscriptStore: ObservableObject {
             store.migrateBuiltInStylesV3IfNeeded()
         }
         store.syncBuiltInStylePromptsIfChanged()
+        store.purgeTrash()
         return store
     }
 
@@ -931,6 +956,9 @@ public final class TranscriptStore: ObservableObject {
 
     /// Append a new note at the end of the list.
     public func addNote(_ note: Note) {
+        // Dense among live notes only. A binned row keeps its old position and
+        // may share it with a live one; that is harmless, because the loader
+        // splits the two before order matters.
         let position = notes.count
         guard exec("""
         INSERT INTO notes
@@ -938,8 +966,9 @@ public final class TranscriptStore: ObservableObject {
          pinned, pinX, pinY, pinW, pinH, sourceTranscriptID, sourceActionItem, position, stuck,
          isTask, done, completedAt, dueAt, dueAllDay, reminderFiredAt, doneChangedAt,
          tags, summary, actionItems, summaryGeneratedAt,
-         origin, originDetail, rawText, durationSec, eventState, eventStart, eventEnd, eventAllDay)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+         origin, originDetail, rawText, durationSec, eventState, eventStart, eventEnd, eventAllDay,
+         deletedAt, trashChangedAt)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
         """, bind: { stmt in
             sqlite3_bind_text(stmt, 1, note.id.uuidString, -1, Self.SQLITE_TRANSIENT)
             sqlite3_bind_double(stmt, 2, note.createdAt.timeIntervalSince1970)
@@ -974,8 +1003,15 @@ public final class TranscriptStore: ObservableObject {
             self.bindOptionalDate(stmt, 31, note.eventStart)
             self.bindOptionalDate(stmt, 32, note.eventEnd)
             sqlite3_bind_int(stmt, 33, note.eventAllDay ? 1 : 0)
+            self.bindOptionalDate(stmt, 34, note.deletedAt)
+            self.bindOptionalDate(stmt, 35, note.trashChangedAt)
         }) else { return }
-        notes.append(note)
+        if note.isTrashed {
+            trashedNotes.insert(note, at: 0)
+            trashedNotes = Self.byBinnedTime(trashedNotes)
+        } else {
+            notes.append(note)
+        }
     }
 
     /// Persist every mutable field of an existing note (id, createdAt, position
@@ -1053,10 +1089,13 @@ public final class TranscriptStore: ObservableObject {
     /// note fetched by two devices, or a retried save.
     @discardableResult
     public func addNoteIfAbsent(_ note: Note) -> Bool {
-        guard !notes.contains(where: { $0.id == note.id }) else { return false }
-        let before = notes.count
+        // The bin counts: a recorder note the user already binned must not
+        // come back as new when the other device delivers it again.
+        guard !notes.contains(where: { $0.id == note.id }),
+              !trashedNotes.contains(where: { $0.id == note.id }) else { return false }
+        let before = notes.count + trashedNotes.count
         addNote(note)
-        return notes.count > before
+        return notes.count + trashedNotes.count > before
     }
 
     /// Add more text to the end of a note, as its own paragraph. One rule for
@@ -1174,13 +1213,109 @@ public final class TranscriptStore: ObservableObject {
     }
 
     /// Delete a note, then renumber remaining rows so positions stay dense.
+    /// Delete a note for good, live or in the bin. The bin's own way out, and
+    /// what expiry uses. To put a note in the bin, use `trashNote`.
     public func deleteNote(id: UUID) {
-        guard let idx = notes.firstIndex(where: { $0.id == id }) else { return }
-        exec("DELETE FROM notes WHERE id = ?;") { stmt in
-            sqlite3_bind_text(stmt, 1, id.uuidString, -1, Self.SQLITE_TRANSIENT)
+        if let idx = notes.firstIndex(where: { $0.id == id }) {
+            guard exec("DELETE FROM notes WHERE id = ?;", bind: { stmt in
+                sqlite3_bind_text(stmt, 1, id.uuidString, -1, Self.SQLITE_TRANSIENT)
+            }) else { return }
+            notes.remove(at: idx)
+            renumberNotePositions(from: idx)
+        } else if let idx = trashedNotes.firstIndex(where: { $0.id == id }) {
+            guard exec("DELETE FROM notes WHERE id = ?;", bind: { stmt in
+                sqlite3_bind_text(stmt, 1, id.uuidString, -1, Self.SQLITE_TRANSIENT)
+            }) else { return }
+            trashedNotes.remove(at: idx)
         }
-        notes.remove(at: idx)
+    }
+
+    // MARK: Recently Deleted
+
+    /// Put a note in the bin. It leaves `notes` at once, so it leaves every
+    /// list, its sticky and its alert with it. Taken off the screen as well:
+    /// a note that comes back out of the bin should not reappear as a sticky.
+    ///
+    /// Not an edit: `modifiedAt` stays, so binning does not win a conflict
+    /// over a text edit made elsewhere (see `trashChangedAt`).
+    public func trashNote(id: UUID, now: Date = Date()) {
+        reloadIfChangedElsewhere()
+        guard let idx = notes.firstIndex(where: { $0.id == id }) else { return }
+        guard setTrashState(id: id, deletedAt: now, changedAt: now, clearStuck: true) else { return }
+        var note = notes.remove(at: idx)
+        note.deletedAt = now
+        note.trashChangedAt = now
+        note.stuck = false
         renumberNotePositions(from: idx)
+        trashedNotes = Self.byBinnedTime([note] + trashedNotes)
+    }
+
+    /// Take a note out of the bin. It comes back at the end of the list, as
+    /// if just added; lists that sort by date put it where it was.
+    public func restoreNote(id: UUID, now: Date = Date()) {
+        reloadIfChangedElsewhere()
+        guard let idx = trashedNotes.firstIndex(where: { $0.id == id }) else { return }
+        guard setTrashState(id: id, deletedAt: nil, changedAt: now, clearStuck: false, position: notes.count) else { return }
+        var note = trashedNotes.remove(at: idx)
+        note.deletedAt = nil
+        note.trashChangedAt = now
+        notes.append(note)
+    }
+
+    /// Delete everything in the bin, for good. Ask first: there is no undo.
+    ///
+    /// Deletes only the notes in `trashedNotes`, the list the user confirmed
+    /// against, never a row another process binned a moment ago.
+    public func emptyTrash() {
+        let ids = trashedNotes.map(\.id)
+        guard !ids.isEmpty else { return }
+        let deleted = withTransaction {
+            for id in ids {
+                guard exec("DELETE FROM notes WHERE id = ? AND deletedAt IS NOT NULL;", bind: { stmt in
+                    sqlite3_bind_text(stmt, 1, id.uuidString, -1, Self.SQLITE_TRANSIENT)
+                }) else { return false }
+            }
+            return true
+        }
+        guard deleted else { return }
+        let gone = Set(ids)
+        trashedNotes.removeAll { gone.contains($0.id) }
+    }
+
+    /// Delete for good what has been in the bin longer than `days`. Every
+    /// device does this when it opens the library; the first one to get
+    /// there does it for all of them once sync carries the delete.
+    /// Returns how many were deleted.
+    @discardableResult
+    public func purgeTrash(olderThan days: Int = TranscriptStore.trashRetentionDays, now: Date = Date()) -> Int {
+        let cutoff = now.addingTimeInterval(-Double(days) * 86_400)
+        let expired = trashedNotes.filter { ($0.deletedAt ?? now) < cutoff }
+        guard !expired.isEmpty else { return 0 }
+        guard exec("DELETE FROM notes WHERE deletedAt IS NOT NULL AND deletedAt < ?;", bind: { stmt in
+            sqlite3_bind_double(stmt, 1, cutoff.timeIntervalSince1970)
+        }) else { return 0 }
+        let gone = Set(expired.map(\.id))
+        trashedNotes.removeAll { gone.contains($0.id) }
+        return expired.count
+    }
+
+    private func setTrashState(id: UUID, deletedAt: Date?, changedAt: Date, clearStuck: Bool, position: Int? = nil) -> Bool {
+        exec("""
+        UPDATE notes SET deletedAt = ?, trashChangedAt = ?,
+        stuck = CASE WHEN ? THEN 0 ELSE stuck END,
+        position = COALESCE(?, position)
+        WHERE id = ?;
+        """, bind: { stmt in
+            self.bindOptionalDate(stmt, 1, deletedAt)
+            sqlite3_bind_double(stmt, 2, changedAt.timeIntervalSince1970)
+            sqlite3_bind_int(stmt, 3, clearStuck ? 1 : 0)
+            if let position { sqlite3_bind_int(stmt, 4, Int32(position)) } else { sqlite3_bind_null(stmt, 4) }
+            sqlite3_bind_text(stmt, 5, id.uuidString, -1, Self.SQLITE_TRANSIENT)
+        }) && sqlite3_changes(db) > 0
+    }
+
+    private static func byBinnedTime(_ notes: [Note]) -> [Note] {
+        notes.sorted { ($0.deletedAt ?? .distantPast, $0.id.uuidString) > ($1.deletedAt ?? .distantPast, $1.id.uuidString) }
     }
 
     /// Put a note on screen as a floating sticky, or take it down. Sticking may
@@ -1931,6 +2066,17 @@ public final class TranscriptStore: ObservableObject {
             version = 18
         }
 
+        if version < 19 {
+            // Recently Deleted: a note waits in a bin before it is really gone.
+            guard addColumns([("deletedAt", "REAL"), ("trashChangedAt", "REAL")], to: "notes") else {
+                log.error("Schema v19 column add failed; leaving user_version at \(version) to retry next launch.")
+                return
+            }
+            guard exec("PRAGMA user_version = 19;", bind: nil) else { return }
+            log.notice("Migrated schema to v19 (Recently Deleted).")
+            version = 19
+        }
+
         schemaIsCurrent = version == Self.latestSchemaVersion
     }
 
@@ -2070,10 +2216,15 @@ public final class TranscriptStore: ObservableObject {
     /// notes, an unrelated concept.)
     private func reloadNotesTable() {
         var rows: [Note] = []
-        forEachRow("SELECT \(NoteRow.columns) FROM notes ORDER BY position ASC;") { stmt in
-            if let note = NoteRow.decode(stmt) { rows.append(note) }
+        var binned: [Note] = []
+        // The id breaks a tie in position, so the order cannot change between
+        // launches if two rows ever share one.
+        forEachRow("SELECT \(NoteRow.columns) FROM notes ORDER BY position ASC, id ASC;") { stmt in
+            guard let note = NoteRow.decode(stmt) else { return }
+            if note.isTrashed { binned.append(note) } else { rows.append(note) }
         }
         notes = rows
+        trashedNotes = Self.byBinnedTime(binned)
     }
 
     /// Hydrate `styles` from the `styles` table in display order.
@@ -2317,6 +2468,11 @@ public final class TranscriptStore: ObservableObject {
         reloadDictionary()
         reloadStyles()
         reloadNotesTable()
+        // The imported rows were numbered after every row here, binned ones
+        // included, so live positions can have gaps that the next add would
+        // land on. Close them, and let an old backup's long-expired bin go.
+        renumberNotePositions(from: 0)
+        purgeTrash()
         log.notice("Imported \(report.transcripts) transcripts, \(report.notes) notes, \(report.dictionaryEntries) dictionary entries, \(report.styles) styles.")
         return report
     }
