@@ -285,11 +285,13 @@ From Hendri's comment on F4: "have recently deleted as its own page. This way, i
 - The page: a list of deleted items, newest first, each saying in words what it was (Note, Dictation, Transcribed call); a deleted item opens read-only with Restore and Delete now and the days left; Empty Recently Deleted at the foot.
 - Drawn on the canvas, Approved · to build. Not built.
 
-## Still open (on ? Review)
+## Answered 2026-11-20
 
-- The due banner: keep the July one, or change it.
-- Deleting: an Undo line in place of the "Delete this note?" alert (suggested: yes).
-- The task column: always open, or folds to a thin strip (suggested: folds, and remembers).
+- The due banner stays the July one.
+- Deleting shows an Undo line instead of the alert. Built.
+- The task column is always open; it does not fold.
+
+Built on 2026-11-20: the bin, the Undo line, the task column, the meeting card and the banner. Not seen running.
 
 ## Implementation phasing
 

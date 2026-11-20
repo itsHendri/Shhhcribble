@@ -1604,6 +1604,10 @@ public final class TranscriptStore: ObservableObject {
         var note = Note(text: item)
         note.sourceTranscriptID = transcriptID
         note.sourceActionItem = item
+        // An action item is something to do, so it lands in the task column
+        // (it did in July, and does again since tasks came back).
+        note.isTask = true
+        note.origin = .actionItem
         addNote(note)
         return note
     }
@@ -1651,7 +1655,9 @@ public final class TranscriptStore: ObservableObject {
     /// predicate in the same tested place.
     public func notes(matching query: String) -> [Note] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let ordered = notes.sorted { $0.createdAt > $1.createdAt }
+        // Tasks live in the task column and a meeting waiting for a yes sits
+        // at its top, so neither shows on the Notes shelf (2026-11-20).
+        let ordered = shelfNotes.sorted { $0.createdAt > $1.createdAt }
         guard !q.isEmpty else { return ordered }
         let needle = q.lowercased()
         return ordered.filter { $0.text.lowercased().contains(needle) }
@@ -1664,6 +1670,36 @@ public final class TranscriptStore: ObservableObject {
     /// This is the recency-ordered view, used for the legacy panel-placement
     /// lookup and by tests.
     public var stuckNotes: [Note] { Self.byRecency(notes.filter(\.stuck)) }
+
+    /// Notes that belong on the Notes shelf: not tasks, and not a spoken
+    /// meeting still waiting for a yes.
+    public var shelfNotes: [Note] { notes.filter { !$0.isTask && $0.eventState != .pending } }
+
+    /// Spoken meetings waiting for a yes, oldest first: the To confirm group
+    /// at the top of the task column.
+    public var pendingMeetings: [Note] {
+        notes.filter { $0.eventState == .pending }.sorted { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) }
+    }
+
+    /// Change what a pending meeting will say before it is confirmed.
+    public func setNoteEvent(id: UUID, title: String, start: Date, end: Date, allDay: Bool, now: Date = Date()) {
+        guard var note = notes.first(where: { $0.id == id }) else { return }
+        note.text = title
+        note.richText = nil
+        note.eventStart = start
+        note.eventEnd = max(end, start)
+        note.eventAllDay = allDay
+        updateNote(note, modifiedAt: now)
+    }
+
+    /// Settle a pending meeting: `.confirmed` once it is in the calendar,
+    /// `.dismissed` for "Not a meeting". Either way it becomes a plain note on
+    /// the shelf, so nothing that was said is lost.
+    public func setNoteEventState(id: UUID, _ state: NoteEventState, now: Date = Date()) {
+        guard var note = notes.first(where: { $0.id == id }) else { return }
+        note.eventState = state
+        updateNote(note, modifiedAt: now)
+    }
 
     /// The same notes, in **stable tab order** for the sticky panel — creation
     /// order, which is what `notes` already carries (`position` is dense and

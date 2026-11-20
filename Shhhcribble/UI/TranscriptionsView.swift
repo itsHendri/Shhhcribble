@@ -117,11 +117,23 @@ struct TranscriptionsView: View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
             rail
         } detail: {
-            switch section ?? .dictations {
-            case .dictations: todayPane.safeAreaInset(edge: .bottom, spacing: 0) { backupNudge }
-            case .notes:      notesPane.safeAreaInset(edge: .bottom, spacing: 0) { backupNudge }
-            case .recentlyDeleted: RecentlyDeletedView(store: store, selection: $binSelection)
-            case .settings:   settingsPane
+            HStack(spacing: 0) {
+                Group {
+                    switch section ?? .dictations {
+                    case .dictations: todayPane.safeAreaInset(edge: .bottom, spacing: 0) { backupNudge }
+                    case .notes:      notesPane.safeAreaInset(edge: .bottom, spacing: 0) { backupNudge }
+                    case .recentlyDeleted: RecentlyDeletedView(store: store, selection: $binSelection)
+                    case .settings:   settingsPane
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // Tasks are always in view on the right (Hendri's pick C,
+                // 2026-11-20; it does not fold away). Not beside Settings,
+                // which is a place for changing how the app works.
+                if section != .settings {
+                    Divider()
+                    TaskColumnView(store: store)
+                }
             }
         }
         .environmentObject(undo)

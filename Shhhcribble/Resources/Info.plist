@@ -44,6 +44,8 @@
 	<true/>
 	<key>NSAccessibilityUsageDescription</key>
 	<string>Shhhcribble uses Accessibility to insert transcribed text directly at the cursor in the focused app.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Shhhcribble adds a meeting you spoke to your calendar, only after you click Add to Calendar on it. Nobody is invited.</string>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>Shhhcribble pauses Spotify and Apple Music while you dictate, then resumes them when you stop. This lets you keep music going in the background without it drowning out your voice.</string>
 	<key>NSAudioCaptureUsageDescription</key>
