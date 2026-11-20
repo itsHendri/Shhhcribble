@@ -112,7 +112,7 @@ public final class LibraryReader: @unchecked Sendable {
 
     /// Plain notes (not tasks), the most recently changed first.
     public func recentNotes(limit: Int = 10) -> [Note] {
-        notes(where: "isTask = 0 AND deletedAt IS NULL", orderBy: "modifiedAt DESC, id DESC", limit: limit)
+        notes(where: "isTask = 0 AND deletedAt IS NULL AND (eventState IS NULL OR eventState != 'pending')", orderBy: "modifiedAt DESC, id DESC", limit: limit)
     }
 
     public func note(id: UUID) -> Note? {

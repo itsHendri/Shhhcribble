@@ -11,6 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Tasks.** A task column is always open on the right of the window. Type a
+  task, with a day or time in it if you like ("Call the bank Friday at three"),
+  tick it off, snooze it. When one comes due, a banner says so, the menu-bar
+  icon shows a bell, and if Shhhcribble is not running a macOS notification
+  does instead. Action items from a summary land here too.
+- **Spoken meetings wait for a yes.** A meeting you speak to the recorder sits
+  at the top of the task column as a card; Add to Calendar puts it in your
+  default calendar, with nobody invited.
 - **Recently Deleted.** Deleting a note, a dictation or a transcribed file or
   call now puts it in Recently Deleted for 30 days, with an Undo line for a few
   seconds instead of a question first. Recently Deleted appears in the sidebar

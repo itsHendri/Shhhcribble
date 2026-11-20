@@ -224,8 +224,8 @@ struct TranscriptDetail: View {
                             .font(.system(size: 13))
                     }
                     .buttonStyle(.borderless)
-                    .help("Add to Notes")
-                    .accessibilityLabel("Add action item to Notes")
+                    .help("Add to Tasks")
+                    .accessibilityLabel("Add action item to Tasks")
                 }
                 Text(item.text)
                     .textSelection(.enabled)
@@ -234,7 +234,7 @@ struct TranscriptDetail: View {
                     TagCapsule(label)
                 }
                 if existing != nil {
-                    Text("In Notes")
+                    Text(existing?.isTask == true ? "In Tasks" : "In Notes")
                         .font(.caption2).foregroundStyle(.tertiary)
                 }
             }

@@ -52,6 +52,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Floating stickies for pinned notes (Notes module, 2026-07-23).
     private var stickyPanelManager: StickyPanelManager!
 
+    /// Task reminders (back 2026-11-20): one timer for the next due task, the
+    /// July banner, and a macOS notification as the backstop for when the
+    /// app is quit.
+    private var reminderScheduler: ReminderScheduler?
+    private var reminderPanel: ReminderPanel?
+    private var reminderNotifications: ReminderNotifications?
+    private var reminderBellOn = false
+
     #if canImport(Sparkle)
     /// Sparkle auto-updater. `startingUpdater: true` enables automatic
     /// background checks; the menu's "Check for Updates…" triggers a manual
@@ -299,6 +307,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         stickyPanelManager?.dictation = noteDictation
         stickyPanelManager?.onToggleDictation = { [weak self] insert in
             self?.toggleNoteDictation(insert: insert)
+        }
+
+        // Task reminders. Not while hosting the test suite: its store is a
+        // throwaway, and a test run must never ask for notification access.
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+            startReminders()
         }
 
         // Call detection: when a known call app starts using the mic, offer to
@@ -851,6 +865,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             transcriptionsWindowController?.window?.delegate = self
         }
         transcriptionsWindowController?.showWindow(nil)
+        // Opening the window is where the due tasks are seen: the bell goes off.
+        if reminderBellOn {
+            reminderBellOn = false
+            menuBarController.setReminderDue(false)
+        }
         if activate {
             transcriptionsWindowController?.window?.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
@@ -1471,5 +1490,79 @@ extension AppDelegate: NSWindowDelegate {
         } else if closing == transcriptionsWindowController?.window {
             transcriptionsWindowController = nil
         }
+    }
+}
+
+// MARK: - Task reminders
+
+extension AppDelegate {
+    fileprivate func startReminders() {
+        let launchedAt = Date()
+        reminderPanel = ReminderPanel()
+        let notifications = ReminderNotifications(store: transcriptStore)
+        reminderNotifications = notifications
+        Task { @MainActor [weak self] in
+            // Ask first whether the system was allowed to announce what came
+            // due while the app was quit; if it was, that is not shown again.
+            let announced = await ReminderNotifications.authorized()
+            guard let self else { return }
+            self.reminderScheduler = ReminderScheduler(store: self.transcriptStore,
+                                                       announcedBefore: announced ? launchedAt : nil) { [weak self] tasks in
+                self?.presentReminder(for: tasks)
+            }
+        }
+        transcriptStore.$notes
+            .debounce(for: .milliseconds(300), scheduler: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self else { return }
+                self.reminderNotifications?.reschedule()
+                self.refreshReminderBadge()
+            }
+            .store(in: &cancellables)
+        notifications.reschedule()
+        refreshReminderBadge()
+    }
+
+    private func presentReminder(for tasks: [Note]) {
+        reminderBellOn = true
+        refreshReminderBadge()
+        let ids = tasks.map(\.id)
+        if tasks.count == 1, let task = tasks.first {
+            reminderPanel?.present(
+                text: Note.preview(task.text),
+                onDone: { [weak self] in
+                    guard let store = self?.transcriptStore,
+                          let current = store.notes.first(where: { $0.id == task.id }), !current.done else { return }
+                    store.toggleNoteDone(id: task.id)
+                },
+                onSnooze: { [weak self] in
+                    self?.transcriptStore.snoozeNote(id: task.id, until: ReminderPlanner.snoozeDate())
+                })
+        } else {
+            // Several at once: one banner that names them, never one that
+            // silently replaces another.
+            let names = tasks.prefix(3).map { Note.preview($0.text) }.joined(separator: ", ")
+            let more = tasks.count > 3 ? ", and \(tasks.count - 3) more" : ""
+            reminderPanel?.present(
+                text: names + more,
+                title: "\(tasks.count) tasks are due",
+                doneTitle: "Show Tasks",
+                snoozeTitle: "Snooze all",
+                onDone: { [weak self] in self?.showTranscriptionsWindow(activate: true) },
+                onSnooze: { [weak self] in
+                    guard let store = self?.transcriptStore else { return }
+                    let until = ReminderPlanner.snoozeDate()
+                    for id in ids { store.snoozeNote(id: id, until: until) }
+                })
+        }
+    }
+
+    /// The bell comes on when a reminder fires and goes off when the window
+    /// is opened (as in July) or when nothing that alerted is still open.
+    /// Un-ticking an old task does not bring it back.
+    fileprivate func refreshReminderBadge() {
+        let stillOpen = transcriptStore.notes.contains { $0.isTask && !$0.done && $0.reminderFiredAt != nil }
+        if !stillOpen { reminderBellOn = false }
+        menuBarController.setReminderDue(reminderBellOn)
     }
 }

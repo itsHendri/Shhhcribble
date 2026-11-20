@@ -28,5 +28,12 @@
          every signed release since v1.7.0 turned Hardened Runtime on. -->
     <key>com.apple.security.automation.apple-events</key>
     <true/>
+
+    <!-- Calendar access under Hardened Runtime, for Add to Calendar on a
+         spoken meeting (2026-11-20). Like the Apple Events key above, its
+         absence is invisible in Debug builds and silently breaks a notarized
+         one: the access request fails without asking. -->
+    <key>com.apple.security.personal-information.calendars</key>
+    <true/>
 </dict>
 </plist>

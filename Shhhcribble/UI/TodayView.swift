@@ -64,7 +64,7 @@ struct TodayView: View {
         // full pass over every note and transcript, so re-deriving it in the
         // header *and* the results view meant doing that twice per keystroke.
         let grouped = isSearching
-            ? Search.results(for: query, transcripts: store.transcripts, notes: store.notes)
+            ? Search.results(for: query, transcripts: store.transcripts, notes: store.shelfNotes)
             : [:]
         return VStack(spacing: 0) {
             header(grouped)
