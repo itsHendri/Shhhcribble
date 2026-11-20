@@ -109,6 +109,10 @@ Step 5 of the running order. The Mac app and the iPhone app (`../ios-app`, its o
 - **Audio was not touched.** `AudioRecorder`, `MusicPauser`, the hotkey monitor and `TextInserter` have no diff in this step, so no hardware test is triggered.
 - The interface the iPhone session plans against is in the plan file and in the sessions' shared notes folder (`mac-track-a-core-interface.md`).
 
+### The example dictionary words have fixed ids (2026-11-20)
+
+The first real sync (phone to iCloud) showed every device seeds the three example words with its own random ids, so two devices would end up with each word twice. `TranscriptStore.exampleDictionary` now carries one fixed id per example, and `adoptFixedExampleIDs()` (every open, from `makeDefault`) moves an example still word for word as seeded onto its fixed id, or drops an exact copy beside it. An example the user edited keeps its id. On a device that already synced the old ids, the old records are deleted from the server and the fixed ones sent: three deletes, under the held-deletes threshold. **Never change one of these ids.** Pinned by `ExampleDictionaryTests`.
+
 ### The library can be open in more than one process (2026-11-20)
 
 Built for the iPhone app, whose widget and keyboard open the same file as the app. The Mac has one process, so on the Mac none of this ever fires; the visible change there is only the logging mode.
