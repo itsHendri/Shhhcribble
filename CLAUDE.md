@@ -70,7 +70,9 @@ Shhhcribble/
 
 ## Load-bearing decisions (don't relitigate without reading why)
 
-### Sync: CKSyncEngine over the SQLite store, opt-in (2026-11-19, on a branch, NOT proven against iCloud)
+### Sync: CKSyncEngine over the SQLite store, opt-in (2026-11-19, merged 2026-11-20, NOT proven against iCloud)
+
+**Merged into main on 2026-11-20** so the iPhone app can make the first real run (Hendri: "Start sync", in the iPhone session). Off by default. On the Mac every build without the iCloud entitlement (all of today's) shows "Sync is not available in this build" on the Sync page and never touches CloudKit. **On iOS the app must set `LibrarySync.appDeclaresCloudKit = true` in the build that carries the entitlement**; iOS has no public way to read its own entitlements, and the default is false so an unentitled build cannot crash on `CKContainer(identifier:)`.
 
 Step 6b. Code in [Core/Sources/ShhhcribbleCore/Sync/](Core/Sources/ShhhcribbleCore/Sync/): `SyncRecord.swift` (the pure model), `SyncStore.swift` (the store's side), `LibrarySync.swift` (CloudKit). The page is [UI/SyncSettingsView.swift](Shhhcribble/UI/SyncSettingsView.swift). **It lives on branch `shhhcribble/sync` and is not merged**, because the engine cannot run without a signed build that carries a provisioning profile (step 6a), and the profile needs Hendri's clicks in the Developer portal. Everything that can be proven without an account is: 21 tests, with real `CKRecord` objects.
 
