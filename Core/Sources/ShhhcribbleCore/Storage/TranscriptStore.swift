@@ -1,6 +1,7 @@
 import Foundation
 import SQLite3
 import os
+import notify
 
 /// Where a transcript came from — a live hotkey dictation, or a file the user
 /// dropped/opened. Drives the icon in the Transcriptions list and whether a
@@ -194,6 +195,11 @@ public struct Note: Identifiable, Equatable {
     public var isTask: Bool = false
     public var done: Bool = false
     public var completedAt: Date? = nil
+    /// When `done` last changed, in either direction. Sync judges the tick by
+    /// this and not by the row's edit time: a task ticked in the phone's
+    /// widget can wait hours to upload, and meanwhile its text may be edited
+    /// on the Mac. Both must survive.
+    public var doneChangedAt: Date? = nil
     /// When the task is due, which is also the moment it alerts. For a task
     /// due on a day with no time (`dueAllDay`), this is 09:00 that day, so
     /// "the alert time" never has to be worked out anywhere else.
@@ -205,6 +211,18 @@ public struct Note: Identifiable, Equatable {
     /// device**. Device-local by design: each device alerts by itself, so this
     /// never syncs. Cleared whenever `dueAt` changes, which re-arms it.
     public var reminderFiredAt: Date? = nil
+
+    /// Free labels. The iPhone app shows and edits them; the Mac carries them
+    /// and does not show them yet.
+    public var tags: [String] = []
+
+    // A spoken note can be summarised, the way a document can (Hendri's
+    // ruling, 2026-11-20). Same three fields as on `Transcript`, and like
+    // there the summary is judged by its own time: writing one is not an edit
+    // to the note.
+    public var summary: String? = nil
+    public var actionItems: [ActionItem] = []
+    public var summaryGeneratedAt: Date? = nil
 
     /// A not-done task with a due time that has not alerted yet.
     public var hasArmedReminder: Bool { isTask && !done && dueAt != nil && reminderFiredAt == nil }
@@ -328,6 +346,9 @@ public final class TranscriptStore: ObservableObject {
         openDatabase(at: path)
         createSchema()
         migrateSchema()
+        // Before the loads, not after: a write from another process that
+        // lands in between must count as not seen yet.
+        lastDataVersion = dataVersion()
         reload()
         reloadDictionary()
         reloadStyles()
@@ -373,7 +394,60 @@ public final class TranscriptStore: ObservableObject {
     }
 
     deinit {
+        if changeToken != NOTIFY_TOKEN_INVALID { notify_cancel(changeToken) }
         if let db { sqlite3_close(db) }
+    }
+
+    // MARK: - Other processes
+    //
+    // On the iPhone the same file is open in the app, its widget and its
+    // keyboard. The widget and keyboard use `LibraryReader`, which posts
+    // `LibraryChangeSignal` after a write. The app's store answers by reading
+    // the tables again. The Mac has one process, so none of this ever fires
+    // there.
+
+    private var changeToken: Int32 = NOTIFY_TOKEN_INVALID
+    private var lastDataVersion: Int32 = 0
+
+    /// Called on the main actor after the arrays were reloaded because another
+    /// process wrote to the library. The app uses it to reschedule alerts.
+    public var onChangeFromOtherProcess: (() -> Void)?
+
+    /// Start answering `LibraryChangeSignal`. Call once, from an app that
+    /// shares its library with an extension.
+    public func observeOtherProcesses() {
+        guard changeToken == NOTIFY_TOKEN_INVALID else { return }
+        notify_register_dispatch(LibraryChangeSignal.name, &changeToken, DispatchQueue.main) { [weak self] _ in
+            MainActor.assumeIsolated { _ = self?.reloadIfChangedElsewhere() }
+        }
+    }
+
+    /// Read the tables again if another connection has written since the last
+    /// look. Cheap when nothing changed, so it is also the fallback to call
+    /// when the app comes to the front. Returns whether it reloaded.
+    ///
+    /// SQLite's `data_version` moves only for writes made by *other*
+    /// connections, which is exactly the question: this store's own writes
+    /// are already in its arrays, and reloading for them would be wasted work
+    /// on every keystroke.
+    @discardableResult
+    public func reloadIfChangedElsewhere() -> Bool {
+        guard db != nil, schemaIsCurrent else { return false }
+        let now = dataVersion()
+        guard now != lastDataVersion else { return false }
+        lastDataVersion = now
+        reload()
+        reloadDictionary()
+        reloadStyles()
+        reloadNotesTable()
+        onChangeFromOtherProcess?()
+        return true
+    }
+
+    private func dataVersion() -> Int32 {
+        var version: Int32 = 0
+        forEachRow("PRAGMA data_version;") { version = sqlite3_column_int($0, 0) }
+        return version
     }
 
     // MARK: - Public API
@@ -829,8 +903,9 @@ public final class TranscriptStore: ObservableObject {
         INSERT INTO notes
         (id, createdAt, modifiedAt, text, richText,
          pinned, pinX, pinY, pinW, pinH, sourceTranscriptID, sourceActionItem, position, stuck,
-         isTask, done, completedAt, dueAt, dueAllDay, reminderFiredAt)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+         isTask, done, completedAt, dueAt, dueAllDay, reminderFiredAt, doneChangedAt,
+         tags, summary, actionItems, summaryGeneratedAt)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
         """, bind: { stmt in
             sqlite3_bind_text(stmt, 1, note.id.uuidString, -1, Self.SQLITE_TRANSIENT)
             sqlite3_bind_double(stmt, 2, note.createdAt.timeIntervalSince1970)
@@ -852,6 +927,11 @@ public final class TranscriptStore: ObservableObject {
             self.bindOptionalDate(stmt, 18, note.dueAt)
             sqlite3_bind_int(stmt, 19, note.dueAllDay ? 1 : 0)
             self.bindOptionalDate(stmt, 20, note.reminderFiredAt)
+            self.bindOptionalDate(stmt, 21, note.doneChangedAt)
+            self.bindOptionalText(stmt, 22, TagCoding.encode(note.tags))
+            self.bindOptionalText(stmt, 23, note.summary)
+            self.bindOptionalText(stmt, 24, ActionItemCoding.encode(note.actionItems))
+            self.bindOptionalDate(stmt, 25, note.summaryGeneratedAt)
         }) else { return }
         notes.append(note)
     }
@@ -862,9 +942,21 @@ public final class TranscriptStore: ObservableObject {
     /// update is simpler and safer here than per-field variants, because callers
     /// hold a full `Note` value anyway.
     public func updateNote(_ note: Note, modifiedAt: Date = Date()) {
+        // The caller's copy may be older than the row: a widget in another
+        // process can have ticked this task since the copy was read. Look
+        // first, and keep the newer tick. Without this a save of the text, a
+        // snooze or an alert firing would write `done` back to what it was
+        // and the tick would be gone.
+        reloadIfChangedElsewhere()
         guard let idx = notes.firstIndex(where: { $0.id == note.id }) else { return }
         var updated = note
         updated.modifiedAt = modifiedAt
+        let stored = notes[idx]
+        if let theirs = stored.doneChangedAt, theirs > (updated.doneChangedAt ?? .distantPast) {
+            updated.done = stored.done
+            updated.completedAt = stored.completedAt
+            updated.doneChangedAt = stored.doneChangedAt
+        }
         // Guarded like `addNote`: if the write fails (full disk, locked DB) the
         // in-memory row must NOT change, or the editor would keep showing text
         // that is already gone from disk and the loss would only surface at the
@@ -873,7 +965,8 @@ public final class TranscriptStore: ObservableObject {
         UPDATE notes SET modifiedAt = ?, text = ?, richText = ?,
         pinned = ?, pinX = ?, pinY = ?, pinW = ?, pinH = ?,
         sourceTranscriptID = ?, sourceActionItem = ?, stuck = ?,
-        isTask = ?, done = ?, completedAt = ?, dueAt = ?, dueAllDay = ?, reminderFiredAt = ?
+        isTask = ?, done = ?, completedAt = ?, dueAt = ?, dueAllDay = ?, reminderFiredAt = ?,
+        doneChangedAt = ?, tags = ?, summary = ?, actionItems = ?, summaryGeneratedAt = ?
         WHERE id = ?;
         """, bind: { stmt in
             sqlite3_bind_double(stmt, 1, updated.modifiedAt.timeIntervalSince1970)
@@ -893,9 +986,61 @@ public final class TranscriptStore: ObservableObject {
             self.bindOptionalDate(stmt, 15, updated.dueAt)
             sqlite3_bind_int(stmt, 16, updated.dueAllDay ? 1 : 0)
             self.bindOptionalDate(stmt, 17, updated.reminderFiredAt)
-            sqlite3_bind_text(stmt, 18, updated.id.uuidString, -1, Self.SQLITE_TRANSIENT)
+            self.bindOptionalDate(stmt, 18, updated.doneChangedAt)
+            self.bindOptionalText(stmt, 19, TagCoding.encode(updated.tags))
+            self.bindOptionalText(stmt, 20, updated.summary)
+            self.bindOptionalText(stmt, 21, ActionItemCoding.encode(updated.actionItems))
+            self.bindOptionalDate(stmt, 22, updated.summaryGeneratedAt)
+            sqlite3_bind_text(stmt, 23, updated.id.uuidString, -1, Self.SQLITE_TRANSIENT)
         }) else { return }
         notes[idx] = updated
+    }
+
+    /// Add `note` unless a row with its id is already here. Returns whether
+    /// it was added. For anything that can arrive twice: the same recorder
+    /// note fetched by two devices, or a retried save.
+    @discardableResult
+    public func addNoteIfAbsent(_ note: Note) -> Bool {
+        guard !notes.contains(where: { $0.id == note.id }) else { return false }
+        let before = notes.count
+        addNote(note)
+        return notes.count > before
+    }
+
+    /// Add more text to the end of a note, as its own paragraph. One rule for
+    /// both apps, so "continue recording into this note" reads the same
+    /// wherever it was done.
+    ///
+    /// Clears the Mac-only styling: plain `text` is the truth, and styling
+    /// that no longer matches it would hide the new words on the Mac.
+    /// **Known cost:** a picture pasted into the note on the Mac lives only
+    /// in that styling, so it is lost with it. Nothing on the Mac calls this
+    /// yet; before something does, the Mac must append inside its own editor.
+    public func appendToNote(id: UUID, text addition: String, now: Date = Date()) {
+        let addition = addition.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !addition.isEmpty, var note = notes.first(where: { $0.id == id }) else { return }
+        let existing = note.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        note.text = existing.isEmpty ? addition : existing + "\n\n" + addition
+        note.richText = nil
+        updateNote(note, modifiedAt: now)
+    }
+
+    /// Replace a note's tags. An edit, so it stamps the note.
+    public func setNoteTags(id: UUID, tags: [String], now: Date = Date()) {
+        guard var note = notes.first(where: { $0.id == id }) else { return }
+        note.tags = tags
+        updateNote(note, modifiedAt: now)
+    }
+
+    /// Store a generated summary on a note. Like a document's summary it is
+    /// judged by its own time, so this leaves `modifiedAt` alone: making a
+    /// summary does not reorder lists or win a conflict over the note's text.
+    public func updateNoteSummary(id: UUID, summary: String, actionItems: [ActionItem], generatedAt: Date = Date()) {
+        guard var note = notes.first(where: { $0.id == id }) else { return }
+        note.summary = summary
+        note.actionItems = actionItems
+        note.summaryGeneratedAt = generatedAt
+        updateNote(note, modifiedAt: note.modifiedAt)
     }
 
     // MARK: Tasks
@@ -925,9 +1070,11 @@ public final class TranscriptStore: ObservableObject {
     /// alone, so a task that already alerted does not alert again just for
     /// being un-checked; give it a new time for that.
     public func toggleNoteDone(id: UUID, now: Date = Date()) {
+        reloadIfChangedElsewhere()
         guard var note = notes.first(where: { $0.id == id }), note.isTask else { return }
         note.done.toggle()
         note.completedAt = note.done ? now : nil
+        note.doneChangedAt = now
         updateNote(note, modifiedAt: now)
     }
 
@@ -946,6 +1093,7 @@ public final class TranscriptStore: ObservableObject {
         guard var note = notes.first(where: { $0.id == id }), note.isTask != isTask else { return }
         note.isTask = isTask
         if !isTask {
+            if note.done { note.doneChangedAt = now }
             note.done = false
             note.completedAt = nil
             note.dueAt = nil
@@ -1177,7 +1325,7 @@ public final class TranscriptStore: ObservableObject {
     }
 
     /// First ~60 chars of the first line, for use as a dictation title.
-    public static func title(from text: String) -> String {
+    public nonisolated static func title(from text: String) -> String {
         let firstLine = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? text
         let trimmed = firstLine.trimmingCharacters(in: .whitespaces)
         let prefix = String(trimmed.prefix(60))
@@ -1305,8 +1453,23 @@ public final class TranscriptStore: ObservableObject {
             log.error("Failed to open SQLite DB at \(path, privacy: .public): \(String(cString: sqlite3_errmsg(self.db)))")
             sqlite3_close(db)
             db = nil
+            return
+        }
+        // More than one process can have this file open: the iPhone app, its
+        // widget and its keyboard. Wait for a lock for a moment and do not
+        // fail at once, and use write-ahead logging so that a reader in one
+        // process never blocks a writer in another. An in-memory database
+        // (tests) has no journal to change.
+        sqlite3_busy_timeout(db, Self.busyTimeoutMS)
+        if path != ":memory:" {
+            exec("PRAGMA journal_mode = WAL;", bind: nil, expectRow: true)
         }
     }
+
+    /// How long a connection waits on another process's lock. A write is well
+    /// under a millisecond, so this is only ever reached when something is
+    /// wrong, and then failing is better than hanging the main thread.
+    static let busyTimeoutMS: Int32 = 2000
 
     private func createSchema() {
         exec("""
@@ -1415,7 +1578,7 @@ public final class TranscriptStore: ObservableObject {
     /// The version `migrateSchema` brings a DB up to. The loaders name columns
     /// from this version, so anything short of it means the loaded arrays can't
     /// be trusted — see `schemaIsCurrent`.
-    public static let latestSchemaVersion: Int32 = 15
+    public nonisolated static let latestSchemaVersion: Int32 = LibrarySchema.version
 
     /// False when a migration step failed and the DB is behind
     /// `latestSchemaVersion`. **Every one-shot migration guards on this**: they
@@ -1649,6 +1812,73 @@ public final class TranscriptStore: ObservableObject {
             version = 15
         }
 
+        if version < 16 {
+            // Sync bookkeeping (see Sync/SyncStore.swift). Two tables that hold
+            // nothing of the user's: what the server last had for each row, and
+            // the sync engine's saved state. Both are created idempotently and
+            // both are safe to empty, which is what turning sync off does.
+            let created = withTransaction {
+                // The tick gets its own time, so sync can keep a tick and a
+                // text edit made on two devices (see `Note.doneChangedAt`).
+                guard addColumns([("doneChangedAt", "REAL")], to: "notes") else { return false }
+                guard exec("""
+                CREATE TABLE IF NOT EXISTS sync_records (
+                    recordName TEXT PRIMARY KEY,
+                    recordType TEXT NOT NULL,
+                    systemFields BLOB,
+                    contentHash TEXT,
+                    localHash TEXT,
+                    modifiedAt REAL
+                );
+                """, bind: nil) else { return false }
+                guard exec("""
+                CREATE TABLE IF NOT EXISTS sync_state (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    data BLOB NOT NULL
+                );
+                """, bind: nil) else { return false }
+                return exec("PRAGMA user_version = 16;", bind: nil)
+            }
+            guard created else {
+                log.error("Schema v16 migration rolled back; leaving user_version at \(version) to retry next launch.")
+                return
+            }
+            log.notice("Migrated schema to v16 (sync bookkeeping).")
+            version = 16
+        }
+
+        if version < 17 {
+            // Notes learn where they came from (the recorder, the phone) and
+            // can carry a spoken meeting waiting for a yes.
+            guard addColumns([("origin", "TEXT NOT NULL DEFAULT 'typed'"), ("originDetail", "TEXT"),
+                              ("rawText", "TEXT"), ("durationSec", "REAL"),
+                              ("eventState", "TEXT"), ("eventStart", "REAL"), ("eventEnd", "REAL"),
+                              ("eventAllDay", "INTEGER NOT NULL DEFAULT 0")], to: "notes") else {
+                log.error("Schema v17 column add failed; leaving user_version at \(version) to retry next launch.")
+                return
+            }
+            guard exec("PRAGMA user_version = 17;", bind: nil) else { return }
+            log.notice("Migrated schema to v17 (note origin and spoken meetings).")
+            version = 17
+        }
+
+        if version < 18 {
+            // What the iPhone app needs on a note before it adopts the shared
+            // library: tags, and a summary on a spoken note.
+            guard addColumns([
+                ("tags", "TEXT"),
+                ("summary", "TEXT"),
+                ("actionItems", "TEXT"),
+                ("summaryGeneratedAt", "REAL"),
+            ], to: "notes") else {
+                log.error("Schema v18 column add failed; leaving user_version at \(version) to retry next launch.")
+                return
+            }
+            guard exec("PRAGMA user_version = 18;", bind: nil) else { return }
+            log.notice("Migrated schema to v18 (tags and summaries on notes).")
+            version = 18
+        }
+
         schemaIsCurrent = version == Self.latestSchemaVersion
     }
 
@@ -1788,35 +2018,8 @@ public final class TranscriptStore: ObservableObject {
     /// notes, an unrelated concept.)
     private func reloadNotesTable() {
         var rows: [Note] = []
-        forEachRow("""
-        SELECT id, createdAt, modifiedAt, text, richText,
-               pinned, pinX, pinY, pinW, pinH, sourceTranscriptID, sourceActionItem, stuck,
-               isTask, done, completedAt, dueAt, dueAllDay, reminderFiredAt
-        FROM notes ORDER BY position ASC;
-        """) { stmt in
-            guard let idStr = Self.columnText(stmt, 0), let id = UUID(uuidString: idStr) else { return }
-            var note = Note(
-                id: id,
-                createdAt: Date(timeIntervalSince1970: sqlite3_column_double(stmt, 1)),
-                modifiedAt: Date(timeIntervalSince1970: sqlite3_column_double(stmt, 2)),
-                text: Self.columnText(stmt, 3) ?? ""
-            )
-            note.richText = Self.columnBlob(stmt, 4)
-            note.pinned = sqlite3_column_int(stmt, 5) != 0
-            note.pinX = Self.columnDouble(stmt, 6)
-            note.pinY = Self.columnDouble(stmt, 7)
-            note.pinW = Self.columnDouble(stmt, 8)
-            note.pinH = Self.columnDouble(stmt, 9)
-            note.sourceTranscriptID = Self.columnText(stmt, 10).flatMap(UUID.init(uuidString:))
-            note.sourceActionItem = Self.columnText(stmt, 11)
-            note.stuck = sqlite3_column_int(stmt, 12) != 0
-            note.isTask = sqlite3_column_int(stmt, 13) != 0
-            note.done = sqlite3_column_int(stmt, 14) != 0
-            note.completedAt = Self.columnDate(stmt, 15)
-            note.dueAt = Self.columnDate(stmt, 16)
-            note.dueAllDay = sqlite3_column_int(stmt, 17) != 0
-            note.reminderFiredAt = Self.columnDate(stmt, 18)
-            rows.append(note)
+        forEachRow("SELECT \(NoteRow.columns) FROM notes ORDER BY position ASC;") { stmt in
+            if let note = NoteRow.decode(stmt) { rows.append(note) }
         }
         notes = rows
     }
@@ -1889,6 +2092,11 @@ public final class TranscriptStore: ObservableObject {
             sqlite3_backup_finish(handle)
         }
         let why = String(cString: sqlite3_errmsg(dest))
+        // The live library uses write-ahead logging and the copy inherits
+        // that mark. A backup must be one file that opens anywhere, with no
+        // `-wal` and `-shm` beside it in the user's folder, so the copy goes
+        // back to a plain journal before it is closed.
+        if rc == SQLITE_DONE { sqlite3_exec(dest, "PRAGMA journal_mode = DELETE;", nil, nil, nil) }
         sqlite3_close(dest)
         guard rc == SQLITE_DONE else {
             try? fm.removeItem(at: partial)
@@ -1980,7 +2188,15 @@ public final class TranscriptStore: ObservableObject {
             // Resolve links first: `copyItem` copies a symlink as a symlink,
             // and the "copy" would then be the user's own file, migrated in
             // place.
-            try fm.copyItem(at: source.resolvingSymlinksInPath(), to: copy)
+            let resolved = source.resolvingSymlinksInPath()
+            try fm.copyItem(at: resolved, to: copy)
+            // A library copied by hand while its app was running keeps its
+            // newest rows in a `-wal` file beside it. Bring that along, or
+            // the import would quietly leave those rows out.
+            let log = URL(fileURLWithPath: resolved.path + "-wal")
+            if fm.fileExists(atPath: log.path) {
+                try fm.copyItem(at: log, to: URL(fileURLWithPath: copy.path + "-wal"))
+            }
         } catch {
             throw LibraryBackupError.unreadable(error.localizedDescription)
         }
@@ -2135,7 +2351,7 @@ public final class TranscriptStore: ObservableObject {
 
     /// Prepare, bind, step-to-done, finalize. Returns true on SQLITE_DONE.
     @discardableResult
-    private func exec(_ sql: String, bind: ((OpaquePointer?) -> Void)?) -> Bool {
+    private func exec(_ sql: String, bind: ((OpaquePointer?) -> Void)?, expectRow: Bool = false) -> Bool {
         guard let db else { return false }
         var stmt: OpaquePointer?
         guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
@@ -2145,6 +2361,7 @@ public final class TranscriptStore: ObservableObject {
         defer { sqlite3_finalize(stmt) }
         bind?(stmt)
         let rc = sqlite3_step(stmt)
+        if expectRow && rc == SQLITE_ROW { return true }
         if rc != SQLITE_DONE {
             log.error("step failed (rc \(rc)): \(String(cString: sqlite3_errmsg(db)))")
             return false
@@ -2219,22 +2436,12 @@ public final class TranscriptStore: ObservableObject {
     /// An empty list encodes to `nil` (stored as SQL NULL) so "no summary yet"
     /// and "summary with no action items" stay distinguishable via `summary`.
     private static func encodeActionItems(_ items: [ActionItem]) -> String? {
-        guard !items.isEmpty, let data = try? JSONEncoder().encode(items) else { return nil }
-        return String(data: data, encoding: .utf8)
+        ActionItemCoding.encode(items)
     }
 
-    /// Tolerant on purpose: summaries generated before action items carried an
-    /// owner and a quote are stored as a bare JSON array of strings. Decoding
-    /// those as unowned, unquoted items keeps every existing summary readable
-    /// rather than silently emptying it — the same rollback discipline as the
-    /// legacy UserDefaults keys. Regenerating a summary upgrades it in place.
+    /// Tolerant of the older bare-strings form. See `ActionItemCoding`.
     private static func decodeActionItems(_ json: String?) -> [ActionItem] {
-        guard let json, let data = json.data(using: .utf8) else { return [] }
-        if let items = try? JSONDecoder().decode([ActionItem].self, from: data) { return items }
-        if let legacy = try? JSONDecoder().decode([String].self, from: data) {
-            return legacy.map { ActionItem(text: $0) }
-        }
-        return []
+        ActionItemCoding.decode(json)
     }
 
     /// A style's activation bundle IDs are stored as a JSON array in one TEXT
