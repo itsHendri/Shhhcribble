@@ -390,12 +390,12 @@ public final class TranscriptStore: ObservableObject {
         styles.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
-    private var db: OpaquePointer?
+    var db: OpaquePointer?
     private let log = Logger(subsystem: "com.shhhcribble.app", category: "store")
 
     /// SQLite wants a copy of bound strings — its default is to reference the
     /// caller's buffer, which is freed before `step`. Force a transient copy.
-    private static let SQLITE_TRANSIENT = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+    static let SQLITE_TRANSIENT = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 
     /// - Parameter path: on-disk DB location. Pass `":memory:"` (the default in
     ///   tests) for an ephemeral DB; production uses `defaultDatabaseURL`.
@@ -514,6 +514,20 @@ public final class TranscriptStore: ObservableObject {
     public func add(_ t: Transcript) {
         guard insert(t) else { return }
         transcripts.insert(t, at: 0)
+    }
+
+    /// Write a transcript that arrived from another device: replace the row if
+    /// it is here, add it in date order if it is not. Only the sync layer
+    /// calls this; a user edit never round-trips a whole row (see the note on
+    /// `insert`).
+    func upsertFromSync(_ t: Transcript) {
+        guard insert(t) else { return }
+        if let index = transcripts.firstIndex(where: { $0.id == t.id }) {
+            transcripts[index] = t
+        } else {
+            let index = transcripts.firstIndex { $0.createdAt < t.createdAt } ?? transcripts.endIndex
+            transcripts.insert(t, at: index)
+        }
     }
 
     /// Convenience for the dictation path: build a `.dictation` transcript from
@@ -1299,7 +1313,7 @@ public final class TranscriptStore: ObservableObject {
         return expired.count
     }
 
-    private func setTrashState(id: UUID, deletedAt: Date?, changedAt: Date, clearStuck: Bool, position: Int? = nil) -> Bool {
+    func setTrashState(id: UUID, deletedAt: Date?, changedAt: Date, clearStuck: Bool, position: Int? = nil) -> Bool {
         exec("""
         UPDATE notes SET deletedAt = ?, trashChangedAt = ?,
         stuck = CASE WHEN ? THEN 0 ELSE stuck END,
@@ -1445,7 +1459,7 @@ public final class TranscriptStore: ObservableObject {
         }
     }
 
-    private func renumberNotePositions(from start: Int) {
+    func renumberNotePositions(from start: Int) {
         guard start < notes.count else { return }
         for i in start..<notes.count { persistNotePosition(at: i) }
     }
@@ -2082,7 +2096,7 @@ public final class TranscriptStore: ObservableObject {
 
     /// Run `body` inside a transaction, committing only if it returns true.
     /// Used by migration steps that must not land halfway — see v10.
-    private func withTransaction(_ body: () -> Bool) -> Bool {
+    func withTransaction(_ body: () -> Bool) -> Bool {
         guard exec("BEGIN IMMEDIATE;", bind: nil) else { return false }
         guard body() else {
             exec("ROLLBACK;", bind: nil)
@@ -2130,7 +2144,7 @@ public final class TranscriptStore: ObservableObject {
     // dedicated update instead. **Keep this list in step with the columns** —
     // a field that's silently not written here is a field that vanishes.
     @discardableResult
-    private func insert(_ t: Transcript) -> Bool {
+    func insert(_ t: Transcript) -> Bool {
         exec("""
         INSERT OR REPLACE INTO transcripts
         (id, createdAt, source, title, text, rawText, fileName, sourcePath, durationSec, summary, actionItems, summaryGeneratedAt, notes, styleName, styleID, pinned, stuck)
@@ -2214,7 +2228,7 @@ public final class TranscriptStore: ObservableObject {
     /// `reloadNotesTable` to avoid colliding with the transcript-notes column
     /// vocabulary — `updateNotes(id:notes:)` writes a transcript's free-text
     /// notes, an unrelated concept.)
-    private func reloadNotesTable() {
+    func reloadNotesTable() {
         var rows: [Note] = []
         var binned: [Note] = []
         // The id breaks a tie in position, so the order cannot change between
@@ -2559,7 +2573,7 @@ public final class TranscriptStore: ObservableObject {
 
     /// Prepare, bind, step-to-done, finalize. Returns true on SQLITE_DONE.
     @discardableResult
-    private func exec(_ sql: String, bind: ((OpaquePointer?) -> Void)?, expectRow: Bool = false) -> Bool {
+    func exec(_ sql: String, bind: ((OpaquePointer?) -> Void)?, expectRow: Bool = false) -> Bool {
         guard let db else { return false }
         var stmt: OpaquePointer?
         guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
@@ -2582,7 +2596,7 @@ public final class TranscriptStore: ObservableObject {
     /// silence, and an intact library reads as empty. Callers that populate a
     /// `@Published` array check it so the failure is at least in the log.
     @discardableResult
-    private func forEachRow(_ sql: String, _ handle: (OpaquePointer?) -> Void) -> Bool {
+    func forEachRow(_ sql: String, _ handle: (OpaquePointer?) -> Void) -> Bool {
         guard let db else { return false }
         var stmt: OpaquePointer?
         guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
@@ -2612,7 +2626,7 @@ public final class TranscriptStore: ObservableObject {
         columnDouble(stmt, index).map { Date(timeIntervalSince1970: $0) }
     }
 
-    private func bindOptionalBlob(_ stmt: OpaquePointer?, _ index: Int32, _ value: Data?) {
+    func bindOptionalBlob(_ stmt: OpaquePointer?, _ index: Int32, _ value: Data?) {
         if let value, !value.isEmpty {
             _ = value.withUnsafeBytes { raw in
                 sqlite3_bind_blob(stmt, index, raw.baseAddress, Int32(value.count), Self.SQLITE_TRANSIENT)
@@ -2622,7 +2636,7 @@ public final class TranscriptStore: ObservableObject {
         }
     }
 
-    private static func columnBlob(_ stmt: OpaquePointer?, _ index: Int32) -> Data? {
+    static func columnBlob(_ stmt: OpaquePointer?, _ index: Int32) -> Data? {
         guard sqlite3_column_type(stmt, index) != SQLITE_NULL,
               let bytes = sqlite3_column_blob(stmt, index) else { return nil }
         let count = Int(sqlite3_column_bytes(stmt, index))
@@ -2630,12 +2644,12 @@ public final class TranscriptStore: ObservableObject {
         return Data(bytes: bytes, count: count)
     }
 
-    private static func columnDouble(_ stmt: OpaquePointer?, _ index: Int32) -> Double? {
+    static func columnDouble(_ stmt: OpaquePointer?, _ index: Int32) -> Double? {
         guard sqlite3_column_type(stmt, index) != SQLITE_NULL else { return nil }
         return sqlite3_column_double(stmt, index)
     }
 
-    private static func columnText(_ stmt: OpaquePointer?, _ index: Int32) -> String? {
+    static func columnText(_ stmt: OpaquePointer?, _ index: Int32) -> String? {
         guard let c = sqlite3_column_text(stmt, index) else { return nil }
         return String(cString: c)
     }

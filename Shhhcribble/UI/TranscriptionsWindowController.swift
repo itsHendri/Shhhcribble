@@ -11,6 +11,7 @@ final class TranscriptionsWindowController: NSWindowController {
                      fileTranscriber: FileTranscriber,
                      engine: TranscriptionEngine,
                      backup: LibraryBackup,
+                     sync: LibrarySync,
                      appDelegate: AppDelegate,
                      onTranscribeFile: @escaping () -> Void,
                      onQuit: @escaping () -> Void) {
@@ -23,6 +24,7 @@ final class TranscriptionsWindowController: NSWindowController {
             fileTranscriber: fileTranscriber,
             engine: engine,
             backup: backup,
+            sync: sync,
             appDelegate: appDelegate,
             chrome: chrome,
             onTranscribeFile: onTranscribeFile,

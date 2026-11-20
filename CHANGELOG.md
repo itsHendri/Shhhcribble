@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   safe to run twice. The file holds dictations, documents, notes, the
   dictionary and your styles; settings and audio are not in it.
 
+- **Sync with your own iCloud, off by default.** A Sync page in Settings keeps
+  notes, tasks, documents, the dictionary and your styles the same on your
+  Macs and your iPhone. Turning it on shows exactly what then leaves the Mac.
+  Audio and settings never sync.
+
 ### Changed
 - The library can hold a Recently Deleted bin for notes, for the iPhone app.
   On the Mac nothing changes yet: deleting a note here still deletes it.

@@ -70,6 +70,30 @@ Shhhcribble/
 
 ## Load-bearing decisions (don't relitigate without reading why)
 
+### Sync: CKSyncEngine over the SQLite store, opt-in (2026-11-19, merged 2026-11-20, NOT proven against iCloud)
+
+**Merged into main on 2026-11-20** so the iPhone app can make the first real run (Hendri: "Start sync", in the iPhone session). Off by default. On the Mac every build without the iCloud entitlement (all of today's) shows "Sync is not available in this build" on the Sync page and never touches CloudKit. **On iOS the app must set `LibrarySync.appDeclaresCloudKit = true` in the build that carries the entitlement**; iOS has no public way to read its own entitlements, and the default is false so an unentitled build cannot crash on `CKContainer(identifier:)`.
+
+Step 6b. Code in [Core/Sources/ShhhcribbleCore/Sync/](Core/Sources/ShhhcribbleCore/Sync/): `SyncRecord.swift` (the pure model), `SyncStore.swift` (the store's side), `LibrarySync.swift` (CloudKit). The page is [UI/SyncSettingsView.swift](Shhhcribble/UI/SyncSettingsView.swift). **It lives on branch `shhhcribble/sync` and is not merged**, because the engine cannot run without a signed build that carries a provisioning profile (step 6a), and the profile needs Hendri's clicks in the Developer portal. Everything that can be proven without an account is: 21 tests, with real `CKRecord` objects.
+
+- **The user's private iCloud database, one zone (`Library`), record name = the row's UUID.** Container `iCloud.com.shhhcribble.library`, shared with the iPhone app. Not SwiftData: the store and its ladder stay as they are.
+- **Off by default.** Turning it on always goes through one sheet that says in plain words what leaves the Mac and what never does; the same words stay on the page. A second switch, on by default, keeps dictations on the device they were spoken on while the rest still syncs.
+- **`SyncMapper` is the whole contract of what travels.** A field not listed there never leaves the device. Never synced: any audio, settings, a transcript's source path, sticky state and frames, and `reminderFiredAt` (each device alerts by itself; a new due time arriving re-arms it).
+- **All of the user's fields go through CloudKit's encrypted values**; a field over 100 KB travels as an asset. The one plain field is `editedAt`.
+- **There is no list of "things to send".** `SyncPlanner` compares what the library holds with what the server last had (`sync_records.contentHash`) and queues the difference, at launch and after every change. A crash can lose a queue; it cannot lose a comparison. Don't add a pending-changes table.
+- **Edit times.** Notes carry their own. Transcripts, dictionary entries and styles have none in their tables, so theirs is stamped in the bookkeeping the first time their content is seen to have changed, and it does not move again until the content does.
+- **Conflicts:** the later edit wins, whole row; a tie goes to the server's copy; delete beats edit. Two groups of fields are judged by their own timestamp and survive whichever row wins the rest: a transcript's summary (`summaryGeneratedAt`) and **a task's tick (`doneChangedAt`)**. The tick rule came from the iPhone session: a task ticked in the phone's widget can wait hours to upload while its text is edited on the Mac, and whole-row would lose one of the two every time. Pure, in `SyncConflict`. The same recorder note saved by two receivers offline is settled by the same rule (later wins), not "first saved".
+- **A large delete is held, never sent on inference** (`SyncPlanner.deletesNeedConfirmation`: over fifty rows, or over five when that is more than a quarter of what the server has). A delete is inferred from a row that is gone, which is right for one row and catastrophic for many: a Clear All, an old backup restored over a live library or a bad migration would empty the library on every device. The Sync page then shows the count with two buttons: Bring Them Back (fetches those records again) and Delete Everywhere. Don't raise the thresholds to make a test pass.
+- **Known gap:** if CloudKit ever re-sends the whole zone with no deletions (an expired change token), a row deleted on another device in that window stays here. It is not deleted and not re-uploaded.
+- **Rich text is Mac-only styling over plain text that is the truth.** The archive holds AppKit types the iPhone cannot read.
+- **A cleared field is written as nil on the record.** A record is rebuilt on every save and CloudKit only sends keys that were set, so a removed due date would otherwise stay on the server. `SyncKind.allFieldKeys` is the list; a new synced field must be added there.
+- **One number case in `SyncValue`.** CloudKit returns numbers untyped; a value that came back as a different case would hash differently and re-upload forever.
+- **Built-in styles never sync** (they come from code); a synced style always arrives with the strict guard. Dictionary and style order does not sync in this version.
+- **Schema v16** adds `sync_records` and `sync_state`. They hold nothing of the user's and are emptied by turning sync off or by an iCloud account change; the library is never touched by either. Import ignores them.
+- **A build without the iCloud entitlement must not touch CloudKit** (creating a container raises). `LibrarySync.buildCanUseCloudKit` reads the app's own entitlement; every Debug and CI build says "Sync is not available in this build".
+- **No push notifications on the Mac in this version**: changes are sent at once, and fetched at launch and by the engine's own schedule.
+- **Still to do before it can merge:** step 6a's portal clicks and signed build; deploy the CloudKit schema from Development to Production in the CloudKit console; a real two-device run; then README, `PrivacyInfo.xcprivacy` and the public wording.
+
 ### The shared core package: `Core/` (`ShhhcribbleCore`), 2026-11-19
 
 Step 5 of the running order. The Mac app and the iPhone app (`../ios-app`, its own repo) share one Swift package that lives **in this repo** at [Core/](Core/Package.swift); the iPhone project points at it by relative path (`../mac-app/Core`). Hendri chose that over a third repo: one place to edit, no version tags, at the cost that the iPhone repo does not build without this one beside it.
@@ -124,7 +148,7 @@ Hendri's ruling in the iPhone session: deleting a note gets Undo plus a Recently
 - **An import closes position gaps and purges** (`mergeLibrary`): imported rows are numbered after every row here, binned ones included, so live positions are renumbered afterwards.
 - **`emptyTrash` deletes only the ids in `trashedNotes`**, the list the user confirmed, never a row another process binned a moment ago.
 - **Known, accepted:** a binned note does not count as "already added" for `promoteActionItem` (adding the item again makes a new note); and on the Mac, binned rows that arrive through an import are invisible until they expire, while the import toast and Backup page count them.
-- **Sync must read the bin too.** On the sync branch, `syncRows` built from `notes` alone would read every binned note as deleted and send a real delete. When the branch is brought up to main it reads both lists.
+- **Sync reads the bin too** (sync branch): `syncRows` covers `notes` and `trashedNotes`, so a binned note is a row, never an inferred delete. The two bin columns travel and are judged by `trashChangedAt`. A remote row can move a note into or out of the bin (`applyRemoteNote`).
 - Pinned by `RecentlyDeletedTests` (17 tests). An adversarial review the same day found an import ordering gap and four smaller ones; all fixed.
 
 ### AudioRecorder: fresh AVAudioEngine per recording, no voice processing
@@ -923,6 +947,8 @@ Only required deadlock protection **if VP-for-BT is ever reintroduced** — VP t
 | `didMigrateDictionaryToSQLite` | Bool | `false` | One-shot flag: legacy Personal Dictionary has been imported into the SQLite `TranscriptStore` |
 | `didMigrateTranscriptNotesToNotes` | Bool | `false` | One-shot flag: per-transcript notes (the retired reader tab) have been lifted into standalone `Note` rows, linked back by `sourceTranscriptID`. The `transcripts.notes` column is left in place for rollback — see Notes |
 | `callBothSidesEnabled` | Bool | `false` | Also capture **system output audio** during a call capture, so the transcript carries the other side labelled "Me"/"Others". **Off by default** — it needs the Screen & System Audio Recording grant, and capturing what leaves the speakers is a bigger claim than recording your own mic. A missing/refused grant degrades to mic-only. See Both-sides call capture |
+| `syncEnabled` | Bool | `false` | (branch `shhhcribble/sync`) iCloud sync is on. Only ever set by the confirmation sheet in Settings, Sync |
+| `syncIncludesDictations` | Bool | `true` | (branch `shhhcribble/sync`) With sync on, dictations sync too. Off keeps them on the device they were spoken on |
 | `backupFolderPath` | String | — | The folder the daily library backup is written to. Unset means no backup, which the Backup page and a line under the two library panes both say. See Backup, export and import |
 | `backupLastSuccessAt` | Double | — | **State, not a setting.** Epoch seconds of the last verified backup; drives "is one due" (a day) and the stale warning (three days) |
 | `stickyPanelFrame` | String | — | **Window state, not a setting.** The sticky panel's frame (`NSStringFromRect`). Only its **origin** is read back as of 2026-08-28 — the size now comes from `stickyPanelMode`. Replaced the per-note `pinX/pinY/pinW/pinH` columns when stickies became tabs in one panel; those columns stay in the schema for rollback and are still read *once*, to place the panel where the user's last sticky sat |
