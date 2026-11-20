@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dictionary and your styles; settings and audio are not in it.
 
 ### Changed
+- The library can hold a Recently Deleted bin for notes, for the iPhone app.
+  On the Mac nothing changes yet: deleting a note here still deletes it.
 - **One name for what you keep.** Search results no longer have a separate
   Documents group: a transcribed file or call is listed under Notes, by date,
   with a small glyph showing it came from audio.
