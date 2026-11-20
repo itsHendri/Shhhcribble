@@ -307,18 +307,18 @@ struct TodayView: View {
         } else {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 10, pinnedViews: [.sectionHeaders]) {
-                    ForEach(SearchCategory.allCases) { category in
-                        if let rows = grouped[category], !rows.isEmpty {
-                            Section {
-                                ForEach(rows) { resultRow($0) }
-                            } header: {
-                                Label("\(category.title) · \(rows.count)", systemImage: category.icon)
-                                    .font(.sectionTitle)
-                                    .foregroundStyle(.secondary)
-                                    .padding(.vertical, 4)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .background(.background)
-                            }
+                    // One name for what you keep: transcribed files and calls
+                    // sit under Notes here, as they do on the shelf.
+                    ForEach(Search.sections(grouped)) { section in
+                        Section {
+                            ForEach(section.results) { resultRow($0) }
+                        } header: {
+                            Label("\(section.title) · \(section.results.count)", systemImage: section.icon)
+                                .font(.sectionTitle)
+                                .foregroundStyle(.secondary)
+                                .padding(.vertical, 4)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(.background)
                         }
                     }
                 }
@@ -333,9 +333,20 @@ struct TodayView: View {
             Group {
                 if result.isAnchored {
                     card(open: { open(result) }) {
-                        highlighted(result.title)
-                            .font(.system(size: DesignSystem.ChromeText.body, weight: .medium))
-                            .lineLimit(1)
+                        HStack(spacing: 5) {
+                            // The same quiet glyph the shelf row uses, so a
+                            // note that came from audio can be told apart
+                            // without a heading of its own.
+                            if result.category == .documents {
+                                Image(systemName: SearchCategory.documents.icon)
+                                    .font(.system(size: DesignSystem.ChromeText.secondary))
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityLabel("Transcribed from audio")
+                            }
+                            highlighted(result.title)
+                                .font(.system(size: DesignSystem.ChromeText.body, weight: .medium))
+                                .lineLimit(1)
+                        }
                         highlighted(result.body)
                             .font(.system(size: DesignSystem.ChromeText.secondary))
                             .foregroundStyle(.secondary)
