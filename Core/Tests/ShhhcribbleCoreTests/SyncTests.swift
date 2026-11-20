@@ -368,4 +368,34 @@ final class SyncTests: XCTestCase {
         await sync.enable()
         guard case .unavailable = sync.status else { return XCTFail("expected unavailable, got \(sync.status)") }
     }
+
+    // MARK: - Tags and a summary on a note (2026-11-20)
+
+    func testANotesTagsAndSummaryTravel() {
+        var note = Note(text: "Spoken on the phone")
+        note.tags = ["work"]
+        note.summary = "Short."
+        note.actionItems = [ActionItem(text: "Call the bank", owner: .me, quote: "I will call the bank")]
+        note.summaryGeneratedAt = Date(timeIntervalSince1970: 1_800_000_000)
+        let back = SyncMapper.note(from: SyncMapper.row(for: note), existing: nil)
+        XCTAssertEqual(back.tags, ["work"])
+        XCTAssertEqual(back.summary, "Short.")
+        XCTAssertEqual(back.actionItems, note.actionItems)
+        XCTAssertEqual(back.summaryGeneratedAt, note.summaryGeneratedAt)
+        XCTAssertTrue(Set(SyncMapper.row(for: note).fields.keys).isSubset(of: Set(SyncKind.note.allFieldKeys)))
+    }
+
+    func testANotesSummarySurvivesALaterTextEditElsewhere() {
+        let base = Date(timeIntervalSince1970: 1_800_000_000)
+        var summarised = Note(createdAt: base, modifiedAt: base, text: "Original words")
+        summarised.summary = "Made on the phone."
+        summarised.summaryGeneratedAt = base.addingTimeInterval(50)
+        var edited = Note(id: summarised.id, createdAt: base, modifiedAt: base.addingTimeInterval(100), text: "Edited on the Mac")
+
+        let merged = SyncConflict.merged(local: SyncMapper.row(for: summarised), remote: SyncMapper.row(for: edited)).row
+        let note = SyncMapper.note(from: merged, existing: nil)
+        XCTAssertEqual(note.text, "Edited on the Mac")
+        XCTAssertEqual(note.summary, "Made on the phone.")
+        edited.summary = nil
+    }
 }

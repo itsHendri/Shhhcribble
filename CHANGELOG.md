@@ -33,6 +33,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for your yes. The audio is kept 30 days on this Mac, or not at all.
 
 ### Changed
+- The library file can now be open in more than one process at once, which the
+  iPhone app's widget and keyboard need. On the Mac nothing looks different;
+  the library gains two small side files. Backups and exports are still one
+  file.
 - Housekeeping, nothing you will see: the project file no longer carries a
   second, stale version number, and the build server is pinned to a named
   macOS image.
