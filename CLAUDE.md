@@ -6,7 +6,7 @@ This file is the single source of truth for "what Claude should know before touc
 
 ## Design canvas
 
-- **Shhhcribble Mac** (created 2026-11-19): https://claude.ai/artifact/W3s6Kfz9KuPAhFz2ZJPfC4. Page `? Review` holds the tasks round: five wireframes for where tasks live in the window (A to E), three for a pending meeting (1 to 3), and the due banner. Waiting on Hendri's pick. The decision record stays [docs/design/studio-wireframes.md](docs/design/studio-wireframes.md).
+- **Shhhcribble Mac** (created 2026-11-19): https://claude.ai/artifact/W3s6Kfz9KuPAhFz2ZJPfC4. Picked on 2026-11-20 and on page Approved · to build: tasks in an always-there side column (C), a spoken meeting as a card (1), and Recently Deleted as its own page in the rail, for notes, dictations and documents alike. Page `? Review` holds three small calls left: the due banner, an Undo line instead of the delete alert, and whether the task column folds. The decision record stays [docs/design/studio-wireframes.md](docs/design/studio-wireframes.md).
 
 ## What this app is
 
@@ -127,6 +127,10 @@ Step 5 of the running order. The Mac app and the iPhone app (`../ios-app`, its o
 - **Audio was not touched.** `AudioRecorder`, `MusicPauser`, the hotkey monitor and `TextInserter` have no diff in this step, so no hardware test is triggered.
 - The interface the iPhone session plans against is in the plan file and in the sessions' shared notes folder (`mac-track-a-core-interface.md`).
 
+### The example dictionary words have fixed ids (2026-11-20)
+
+The first real sync (phone to iCloud) showed every device seeds the three example words with its own random ids, so two devices would end up with each word twice. `TranscriptStore.exampleDictionary` now carries one fixed id per example, and `adoptFixedExampleIDs()` (every open, from `makeDefault`) moves an example still word for word as seeded onto its fixed id, or drops an exact copy beside it. An example the user edited keeps its id. On a device that already synced the old ids, the old records are deleted from the server and the fixed ones sent: three deletes, under the held-deletes threshold. **Never change one of these ids.** Pinned by `ExampleDictionaryTests`.
+
 ### The library can be open in more than one process (2026-11-20)
 
 Built for the iPhone app, whose widget and keyboard open the same file as the app. The Mac has one process, so on the Mac none of this ever fires; the visible change there is only the logging mode.
@@ -151,6 +155,21 @@ Built for the iPhone app, whose widget and keyboard open the same file as the ap
 - An adversarial review found seven real gaps the same day; all are fixed with tests except the picture loss in `appendToNote`, which is written at the method and has no caller on the Mac yet.
 - Pinned by `SharedStoreTests` (21 tests). No audio-path touch.
 
+### Recently Deleted holds everything, and the Mac has its page (2026-11-20, later the same day)
+
+Hendri's picks on the Design canvas: one bin for everything deleted, as its own page in the rail; an Undo line instead of the delete alert.
+
+- **Schema v20** adds `transcripts.deletedAt` and `transcripts.trashChangedAt`. Dictations and documents follow every rule notes follow below: `transcripts` is live only, `trashedTranscripts` is the bin, `trashTranscript` / `restoreTranscript` are the only writers of the two columns, binning clears `stuck`, sync reads the bin and judges it by `trashChangedAt`. A restored transcript goes back to its own place in time.
+- `binItems` (both kinds, most recently binned first) and `binCount` are what the page and the rail read. `BinItem.kindLabel` says in words what each was (Note, Task, Dictation, Transcribed file, Transcribed call).
+- **The rail item shows only while the bin holds something** ("on the far left hand navigation when available"), above Settings, as "Recently Deleted · n". When the bin empties while it is open, the window goes back to Dictations. `RailSection` gained `.recentlyDeleted`; `StudioShellTests` pins it.
+- **Deleting no longer asks.** Notes, dictations and documents go to the bin with "Moved to Recently Deleted · Undo" for 6 seconds (`UndoState`, one per window, given to the panes through the environment). Emptying the bin and Delete Now on the page still ask first. An untouched empty note is still dropped for good, and the sticky's "Discard" on an empty note still deletes, because there is nothing to recover.
+- The page (`RecentlyDeletedView`): a list with each item's kind and days left, the item read-only on the right with Restore and Delete Now, Empty Recently Deleted at the foot.
+- **Binning is never an edit for sync.** Transcripts get their edit time from the bookkeeping, so `stamped()` now hashes `SyncRow.editHash` (the row without the two bin fields); the full `contentHash` still decides what uploads. With dictation sync off, binned dictations still count as kept, so binning one never deletes it on the other device.
+- **No ⌘Z on the Undo line.** The Edit menu owns ⌘Z for text and the two would fight; the item is in the bin regardless. The line is announced to VoiceOver.
+- A summary that finishes while its transcript is binned is kept with it. The page purges expired items when it opens, besides at launch.
+- Known, accepted: a second delete within 6 seconds replaces the first one's Undo (the first is still in the bin); the line can sit over the bottom of the pane for those seconds; after Undo the item is not selected again.
+- An adversarial review the same day found two real gaps (the sync one above, and touch targets under 44 px) and several smaller ones; fixed. Not seen running.
+
 ### Recently Deleted: a bin for notes, in the shared library (2026-11-20)
 
 Hendri's ruling in the iPhone session: deleting a note gets Undo plus a Recently Deleted bin. The bin is a state of the row, so it syncs and works from either device.
@@ -162,7 +181,7 @@ Hendri's ruling in the iPhone session: deleting a note gets Undo plus a Recently
 - **Positions stay dense among live notes.** A binned row keeps its old position and may share it with a live one; the loader splits them first and breaks ties by id. Restoring puts the note at the end.
 - **Expiry: 30 days, purged whenever the library is opened** (`makeDefault`). A purge and `emptyTrash` are real deletes, and so is `deleteNote`, which now works on either list.
 - **`addNoteIfAbsent` counts the bin**, so a recorder note the user binned does not come back when the other device delivers it again.
-- **The Mac still deletes for good.** It has no bin screen yet, and a delete that went to an invisible bin would look like a delete that did nothing. When the Mac gets a bin screen, its delete moves to `trashNote`. Notes the phone bins disappear from the Mac's lists as they should.
+- **The Mac deletes into the bin too** since the page above landed.
 - **An import closes position gaps and purges** (`mergeLibrary`): imported rows are numbered after every row here, binned ones included, so live positions are renumbered afterwards.
 - **`emptyTrash` deletes only the ids in `trashedNotes`**, the list the user confirmed, never a row another process binned a moment ago.
 - **Known, accepted:** a binned note does not count as "already added" for `promoteActionItem` (adding the item again makes a new note); and on the Mac, binned rows that arrive through an import are invisible until they expire, while the import toast and Backup page count them.
@@ -833,7 +852,23 @@ Hendri wants Shhhcribble to be his own replacement for Apple Reminders, fed by v
 - **An alert firing and a snooze are not edits**: `modifiedAt` is kept, so they do not reorder lists or, later, win a sync conflict. Checking a task off is an edit.
 - **Not done yet, on purpose, until the screens exist:** tasks are not filtered off the Notes shelf, and a promoted action item is still a plain note. Flipping either now would make things vanish with nowhere to find them.
 
-**Waiting on Hendri's design pick (the other half):** where tasks live in the window, the due banner, the menu-bar state, the macOS notification backstop, and the pending meeting. Options are on the Design canvas, page `? Review`. `ReminderScheduler` and `ReminderPanel` come back from `21df6da` with that half.
+**Built (the other half), 2026-11-20, from Hendri's picks on the Design canvas** (page Approved · to build):
+
+- **The task column** ([UI/TaskColumnView.swift](Shhhcribble/UI/TaskColumnView.swift)) sits on the right of every page but Settings, about 250 px, **always open** (Hendri: it does not fold away). Add a task (Enter adds; `TaskInput` reads a day and time from the words with the spoken-date reader, words kept as typed), To confirm, Overdue, Today, Upcoming, then No date and Done folded. A row: a checkbox, the text, and due words that say what they mean ("overdue · Tue 15:00"). Click opens a small editor; right-click has Snooze, Make It a Note, Delete (into the bin, with Undo).
+- **Tasks and pending meetings are off the Notes shelf and its search** (`store.shelfNotes`, used by `notes(matching:)` and the Dictations search). A promoted action item is a task again (`origin = .actionItem`), and the summary's marker reads "In Tasks".
+- **A spoken meeting waits as a card** (pick 1) under To confirm: what it is, when, what was said, Add to Calendar / Change / Not a Meeting. Nothing reaches the calendar before Add to Calendar ([App/CalendarWriter.swift](Shhhcribble/App/CalendarWriter.swift), EventKit, the default calendar, no invitees). Confirmed or dismissed, it becomes a plain note. **The calendar needs `NSCalendarsFullAccessUsageDescription` and, under Hardened Runtime, `com.apple.security.personal-information.calendars`**, both added; the release-profile branch's entitlements file needs the key too before a signed build. Pending meetings only arrive from the recorder receiver, which is still on its branch, so this card has never been seen with real data.
+- **The banner is the July one** ([UI/ReminderPanel.swift](Shhhcribble/UI/ReminderPanel.swift), Hendri: keep it), with its buttons raised to large controls. `ReminderScheduler` is back unchanged in shape; `ReminderPlanner` stays in the core.
+- **A macOS notification is the backstop** ([App/ReminderNotifications.swift](Shhhcribble/App/ReminderNotifications.swift)): one per armed task, rescheduled on every change, suppressed in `willPresent` while the app runs so there is never a double alert. It asks for permission the first time there is something to schedule. On a Mac with a broken Notification Center database it does nothing, silently; the banner does not depend on it.
+- **The menu bar shows a bell** (`.reminderDue`, orange, its own glyph) while a task has alerted and is not done or snoozed. Priority: recording > call offer > task due > update.
+- **Never a double alert.** The system copy is scheduled one minute after the due time (`ReminderNotifications.systemDelay`); while the app runs, its banner fires at the due time and the reschedule that follows removes the system copy first. `willPresent` alone would not do it: a menu-bar app is rarely in front. At launch, if notifications are allowed, tasks that came due while the app was quit are marked as alerted without a banner (the scheduler's `announcedBefore` pass). Reschedules run one at a time and read the tasks after their awaits.
+- **Several tasks due at once get one banner that names them** ("3 tasks are due", Snooze all / Show Tasks), never one banner silently replacing another. Every all-day task alerts at 09:00, so this is common.
+- **The bell comes on when a reminder fires and goes off when the window is opened** (the July behaviour) or when nothing that alerted is still open. Un-ticking an old task does not bring it back.
+- Adding a meeting to the calendar marks it confirmed before the write and puts it back if the calendar refuses, so a double click or a restore can never add it twice. An all-day event ends on its own day.
+- The column redraws every minute, so "today" moves on at midnight.
+- Known, accepted: tasks are not searchable yet; at the window's minimum width the Notes editor is narrow next to the column; the column has no task search.
+- Reminders do not start while the app hosts the test suite.
+- An adversarial review the same day found nine real defects (double alerts, swallowed banners, a bell that never cleared, a rich-text wipe in the editor, duplicate calendar events, touch targets) and several smaller ones; fixed.
+- Not seen running.
 
 ### Notes — a standalone module (notes + stickies), NOT part of a transcript
 Designed with the human 2026-07-23 (pulled sticky notes OUT of Phase B — they never needed CloudKit), then **deliberately simplified in the first review round**: tasks and reminders were cut ("let's just make these notes for now"), and the transcript reader's third tab was removed — a transcript is the record of what was said, not a place for your own writing. One entity, schema **v7→v9** `notes` table: a **sticky** is a note with `pinned` (+ persisted frame `pinX`/`pinY`/`pinW`/`pinH`); `text` is the plain mirror (search/preview/copy/export) and `richText` the RTF blob. Store CRUD mirrors the dictionary/styles family (`@Published notes`, dense `position`, whole-row `updateNote` stamping `modifiedAt`). CloudKit-migration friendly by construction (all columns optional/defaulted).

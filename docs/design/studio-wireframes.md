@@ -266,6 +266,33 @@ interface". What we take is its chrome discipline, not its feature set.
   call capture + stickies on-device (nearest: Voicenotes/AudioPen on
   capture→note, superwhisper/Wispr on dictation; all cloud or single-half).
 
+## Tasks live in an always-there side column (picked 2026-11-20)
+
+Hendri picked C from the tasks round: "my favorite option for now. I like that I can always see tasks but still navigate between other items." A task column sits on the right of every pane (about 250 px): Add a task, To confirm (pending meetings), Today, Upcoming, with No date and Done folded at the foot. The rail stays three items. On the canvas: page Approved · to build; the round is on Explorations. Not built.
+
+Still open before building: whether the column folds away (a real cost on a small screen), and which pending-meeting card (1, 2 or 3, still on ? Review). "For now" means the pick can be revisited once it is in use.
+
+## A spoken meeting waits as a card (picked 2026-11-20)
+
+Hendri picked 1: a card at the top of the task column, under To confirm, that spells the event out (who, day, start to end, which calendar), quotes what was said, and offers Add to calendar, Change and Not a meeting. On the canvas: Approved · to build. Not built.
+
+## Recently Deleted is its own page, in the rail (picked 2026-11-20)
+
+From Hendri's comment on F4: "have recently deleted as its own page. This way, if I delete notes or dictations or anything really, it can go into one environment. However, I think this should be on the far left hand navigation when available. So not a nested navigation in settings."
+
+- One bin for everything: notes, dictations and documents (transcribed files and calls). The shared library holds only notes in a bin so far; dictations and documents need the same two columns on `transcripts` before this can be built.
+- A rail item "Recently Deleted · n", above Settings. My reading of "when available", to confirm: it shows only while the bin has something in it, so the rail stays three items most of the time.
+- The page: a list of deleted items, newest first, each saying in words what it was (Note, Dictation, Transcribed call); a deleted item opens read-only with Restore and Delete now and the days left; Empty Recently Deleted at the foot.
+- Drawn on the canvas, Approved · to build. Not built.
+
+## Answered 2026-11-20
+
+- The due banner stays the July one.
+- Deleting shows an Undo line instead of the alert. Built.
+- The task column is always open; it does not fold.
+
+Built on 2026-11-20: the bin, the Undo line, the task column, the meeting card and the banner. Not seen running.
+
 ## Implementation phasing
 
 ### The 2026-07-25 redesign — all six phases DONE, then partly superseded

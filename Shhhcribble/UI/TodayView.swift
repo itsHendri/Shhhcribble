@@ -39,7 +39,7 @@ struct TodayView: View {
 
     @State private var showingMonth = false
     @State private var hoveredID: UUID?
-    @State private var deleting: Transcript?
+    @EnvironmentObject private var undo: UndoState
     @StateObject private var toast = ToastState()
 
     /// Whether the stream is on today. Asked of the calendar, never of the
@@ -64,7 +64,7 @@ struct TodayView: View {
         // full pass over every note and transcript, so re-deriving it in the
         // header *and* the results view meant doing that twice per keystroke.
         let grouped = isSearching
-            ? Search.results(for: query, transcripts: store.transcripts, notes: store.notes)
+            ? Search.results(for: query, transcripts: store.transcripts, notes: store.shelfNotes)
             : [:]
         return VStack(spacing: 0) {
             header(grouped)
@@ -106,15 +106,6 @@ struct TodayView: View {
                 day = landed
                 search = ""
             }
-        }
-        .alert("Delete this?", isPresented: Binding(
-            get: { deleting != nil },
-            set: { if !$0 { deleting = nil } }
-        ), presenting: deleting) { item in
-            Button("Delete", role: .destructive) { delete(item) }
-            Button("Cancel", role: .cancel) { }
-        } message: { item in
-            Text(deleteMessage(for: item))
         }
     }
 
@@ -288,7 +279,7 @@ struct TodayView: View {
                 .foregroundStyle(.tertiary)
             Spacer(minLength: 0)
             if hoveredID == item.id {
-                InlineAction("trash", help: "Delete") { deleting = item }
+                InlineAction("trash", help: "Delete") { delete(item) }
             }
         }
         // Reserve the height either way, so revealing delete can't nudge the
@@ -479,14 +470,11 @@ struct TodayView: View {
     // stays on the store (still tested) so restoring the affordance is a view
     // change, but don't put it back without re-deciding what Today is *for*.
 
+    /// Into the bin, with the Undo line. No question first: the bin is what
+    /// makes the old "Delete this?" alert unnecessary (Hendri, 2026-11-20).
     private func delete(_ item: Transcript) {
-        store.delete(item.id)
-    }
-
-    private func deleteMessage(for item: Transcript) -> String {
-        item.source.isDocument
-            ? "“\(item.menuTitle)” will be removed from Shhhcribble. A transcribed file's .txt sidecar isn't affected."
-            : "This dictation will be removed from Shhhcribble. This can't be undone."
+        store.trashTranscript(id: item.id)
+        undo.show("Moved to Recently Deleted") { [store] in store.restoreTranscript(id: item.id) }
     }
 
 }

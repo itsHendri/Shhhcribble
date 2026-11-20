@@ -11,6 +11,9 @@
 		CF000036000000000000001A /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF000021000000000000001A /* AppDelegate.swift */; };
 		CF000536000000000000001A /* RecorderInbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF000535000000000000001A /* RecorderInbox.swift */; };
 		CF000534000000000000001A /* Keychain.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF000533000000000000001A /* Keychain.swift */; };
+		CF000720000000000000001A /* CalendarWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF000719000000000000001A /* CalendarWriter.swift */; };
+		CF000718000000000000001A /* ReminderNotifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF000717000000000000001A /* ReminderNotifications.swift */; };
+		CF000716000000000000001A /* ReminderScheduler.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF000715000000000000001A /* ReminderScheduler.swift */; };
 		CF000037000000000000001A /* HotKeyMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF000022000000000000001A /* HotKeyMonitor.swift */; };
 		CF000038000000000000001A /* AudioRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF000023000000000000001A /* AudioRecorder.swift */; };
 		CF000039000000000000001A /* TranscriptionEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF000024000000000000001A /* TranscriptionEngine.swift */; };
@@ -19,6 +22,8 @@
 		CF000042000000000000001A /* SoundwavePanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF000027000000000000001A /* SoundwavePanel.swift */; };
 		CF0000FC000000000000001A /* CallOfferPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0000FB000000000000001A /* CallOfferPanel.swift */; };
 		CF000102000000000000001A /* FirstMouseHostingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF000101000000000000001A /* FirstMouseHostingView.swift */; };
+		CF000714000000000000001A /* ReminderPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF000713000000000000001A /* ReminderPanel.swift */; };
+		CF000712000000000000001A /* TaskColumnView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF000711000000000000001A /* TaskColumnView.swift */; };
 		CF000303000000000000001A /* TranscriptDetail.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF000302000000000000001A /* TranscriptDetail.swift */; };
 		CF000309000000000000001A /* StickyPanelGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF000308000000000000001A /* StickyPanelGeometry.swift */; };
 		CF000202000000000000001A /* TodayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF000201000000000000001A /* TodayView.swift */; };
@@ -44,6 +49,7 @@
 		CF0000E9000000000000001A /* FeedbackView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0000E8000000000000001A /* FeedbackView.swift */; };
 		CF000504000000000000001A /* BackupSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF000503000000000000001A /* BackupSettingsView.swift */; };
 		CF000532000000000000001A /* RecorderSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF000531000000000000001A /* RecorderSettingsView.swift */; };
+		CF000702000000000000001A /* RecentlyDeletedView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF000701000000000000001A /* RecentlyDeletedView.swift */; };
 		CF000522000000000000001A /* SyncSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF000521000000000000001A /* SyncSettingsView.swift */; };
 		CF0000ED000000000000001A /* DesignSystem.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0000EC000000000000001A /* DesignSystem.swift */; };
 		CF0000EB000000000000001A /* FeedbackReportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0000EA000000000000001A /* FeedbackReportTests.swift */; };
@@ -82,6 +88,9 @@
 		CF000021000000000000001A /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		CF000535000000000000001A /* RecorderInbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecorderInbox.swift; sourceTree = "<group>"; };
 		CF000533000000000000001A /* Keychain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Keychain.swift; sourceTree = "<group>"; };
+		CF000719000000000000001A /* CalendarWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarWriter.swift; sourceTree = "<group>"; };
+		CF000717000000000000001A /* ReminderNotifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderNotifications.swift; sourceTree = "<group>"; };
+		CF000715000000000000001A /* ReminderScheduler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderScheduler.swift; sourceTree = "<group>"; };
 		CF000022000000000000001A /* HotKeyMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotKeyMonitor.swift; sourceTree = "<group>"; };
 		CF000023000000000000001A /* AudioRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioRecorder.swift; sourceTree = "<group>"; };
 		CF000024000000000000001A /* TranscriptionEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranscriptionEngine.swift; sourceTree = "<group>"; };
@@ -90,6 +99,8 @@
 		CF000027000000000000001A /* SoundwavePanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundwavePanel.swift; sourceTree = "<group>"; };
 		CF0000FB000000000000001A /* CallOfferPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallOfferPanel.swift; sourceTree = "<group>"; };
 		CF000101000000000000001A /* FirstMouseHostingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstMouseHostingView.swift; sourceTree = "<group>"; };
+		CF000713000000000000001A /* ReminderPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderPanel.swift; sourceTree = "<group>"; };
+		CF000711000000000000001A /* TaskColumnView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskColumnView.swift; sourceTree = "<group>"; };
 		CF000302000000000000001A /* TranscriptDetail.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranscriptDetail.swift; sourceTree = "<group>"; };
 		CF000308000000000000001A /* StickyPanelGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StickyPanelGeometry.swift; sourceTree = "<group>"; };
 		CF000201000000000000001A /* TodayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayView.swift; sourceTree = "<group>"; };
@@ -115,6 +126,7 @@
 		CF0000E8000000000000001A /* FeedbackView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedbackView.swift; sourceTree = "<group>"; };
 		CF000503000000000000001A /* BackupSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackupSettingsView.swift; sourceTree = "<group>"; };
 		CF000531000000000000001A /* RecorderSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecorderSettingsView.swift; sourceTree = "<group>"; };
+		CF000701000000000000001A /* RecentlyDeletedView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentlyDeletedView.swift; sourceTree = "<group>"; };
 		CF000521000000000000001A /* SyncSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncSettingsView.swift; sourceTree = "<group>"; };
 		CF0000EC000000000000001A /* DesignSystem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem.swift; sourceTree = "<group>"; };
 		CF0000EA000000000000001A /* FeedbackReportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedbackReportTests.swift; sourceTree = "<group>"; };
@@ -211,6 +223,9 @@
 				CF000021000000000000001A /* AppDelegate.swift */,
 				CF000535000000000000001A /* RecorderInbox.swift */,
 				CF000533000000000000001A /* Keychain.swift */,
+				CF000719000000000000001A /* CalendarWriter.swift */,
+				CF000717000000000000001A /* ReminderNotifications.swift */,
+				CF000715000000000000001A /* ReminderScheduler.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -267,10 +282,13 @@
 				CF0000E8000000000000001A /* FeedbackView.swift */,
 				CF000503000000000000001A /* BackupSettingsView.swift */,
 				CF000531000000000000001A /* RecorderSettingsView.swift */,
+				CF000701000000000000001A /* RecentlyDeletedView.swift */,
 				CF000521000000000000001A /* SyncSettingsView.swift */,
 				CF0000EC000000000000001A /* DesignSystem.swift */,
 				CF0000F9000000000000001A /* StylesView.swift */,
 				CF000101000000000000001A /* FirstMouseHostingView.swift */,
+				CF000713000000000000001A /* ReminderPanel.swift */,
+				CF000711000000000000001A /* TaskColumnView.swift */,
 				CF000105000000000000001A /* StickyNotePanel.swift */,
 				CF000115000000000000001A /* RichTextEditor.swift */,
 				CF000107000000000000001A /* NotesView.swift */,
@@ -417,6 +435,9 @@
 				CF000036000000000000001A /* AppDelegate.swift in Sources */,
 				CF000536000000000000001A /* RecorderInbox.swift in Sources */,
 				CF000534000000000000001A /* Keychain.swift in Sources */,
+				CF000720000000000000001A /* CalendarWriter.swift in Sources */,
+				CF000718000000000000001A /* ReminderNotifications.swift in Sources */,
+				CF000716000000000000001A /* ReminderScheduler.swift in Sources */,
 				CF000037000000000000001A /* HotKeyMonitor.swift in Sources */,
 				CF000038000000000000001A /* AudioRecorder.swift in Sources */,
 				CF000061000000000000001A /* MusicPauser.swift in Sources */,
@@ -429,6 +450,8 @@
 				CF000042000000000000001A /* SoundwavePanel.swift in Sources */,
 				CF0000FC000000000000001A /* CallOfferPanel.swift in Sources */,
 				CF000102000000000000001A /* FirstMouseHostingView.swift in Sources */,
+				CF000714000000000000001A /* ReminderPanel.swift in Sources */,
+				CF000712000000000000001A /* TaskColumnView.swift in Sources */,
 				CF000303000000000000001A /* TranscriptDetail.swift in Sources */,
 				CF000309000000000000001A /* StickyPanelGeometry.swift in Sources */,
 				CF000202000000000000001A /* TodayView.swift in Sources */,
@@ -445,6 +468,7 @@
 				CF0000E9000000000000001A /* FeedbackView.swift in Sources */,
 				CF000504000000000000001A /* BackupSettingsView.swift in Sources */,
 				CF000532000000000000001A /* RecorderSettingsView.swift in Sources */,
+				CF000702000000000000001A /* RecentlyDeletedView.swift in Sources */,
 				CF000522000000000000001A /* SyncSettingsView.swift in Sources */,
 				CF0000ED000000000000001A /* DesignSystem.swift in Sources */,
 				CF0000FA000000000000001A /* StylesView.swift in Sources */,

@@ -39,6 +39,10 @@ struct TranscriptionsView: View {
     /// the detail `switch` below is a `_ConditionalContent`, which destroys the
     /// `@State` of whichever branch you leave.
     @State private var noteSelection: NoteListSelection?
+    /// The Recently Deleted page's selection, held here for the same reason.
+    @State private var binSelection: UUID?
+    /// The Undo line after a delete, one per window (see `UndoState`).
+    @StateObject private var undo = UndoState()
     @State private var searchText = ""
     @State private var notesSearchText = ""
     @State private var showingQuitConfirm = false
@@ -61,13 +65,14 @@ struct TranscriptionsView: View {
     /// the two were the same master-detail with different nouns, and a note and
     /// a document are both simply things you keep.
     enum RailSection: String, CaseIterable, Identifiable {
-        case dictations, notes, settings
+        case dictations, notes, recentlyDeleted, settings
         var id: String { rawValue }
         var label: String {
             switch self {
-            case .dictations: return "Dictations"
-            case .notes:      return "Notes"
-            case .settings:   return "Settings"
+            case .dictations:      return "Dictations"
+            case .notes:           return "Notes"
+            case .recentlyDeleted: return "Recently Deleted"
+            case .settings:        return "Settings"
             }
         }
         var systemImage: String {
@@ -76,8 +81,9 @@ struct TranscriptionsView: View {
             // and it matches `SearchCategory.dictations` so a result's icon and
             // its destination agree.
             case .dictations: return "mic"
-            case .notes:      return "note.text"
-            case .settings:   return "gearshape"
+            case .notes:           return "note.text"
+            case .recentlyDeleted: return "trash"
+            case .settings:        return "gearshape"
             }
         }
     }
@@ -114,11 +120,31 @@ struct TranscriptionsView: View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
             rail
         } detail: {
-            switch section ?? .dictations {
-            case .dictations: todayPane.safeAreaInset(edge: .bottom, spacing: 0) { backupNudge }
-            case .notes:      notesPane.safeAreaInset(edge: .bottom, spacing: 0) { backupNudge }
-            case .settings:   settingsPane
+            HStack(spacing: 0) {
+                Group {
+                    switch section ?? .dictations {
+                    case .dictations: todayPane.safeAreaInset(edge: .bottom, spacing: 0) { backupNudge }
+                    case .notes:      notesPane.safeAreaInset(edge: .bottom, spacing: 0) { backupNudge }
+                    case .recentlyDeleted: RecentlyDeletedView(store: store, selection: $binSelection)
+                    case .settings:   settingsPane
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // Tasks are always in view on the right (Hendri's pick C,
+                // 2026-11-20; it does not fold away). Not beside Settings,
+                // which is a place for changing how the app works.
+                if section != .settings {
+                    Divider()
+                    TaskColumnView(store: store)
+                }
             }
+        }
+        .environmentObject(undo)
+        .undoLine(undo)
+        // The bin's rail item exists only while the bin holds something; when
+        // it empties under you, step back to where most work happens.
+        .onChange(of: store.binCount) { _, count in
+            if count == 0, section == .recentlyDeleted { section = .dictations }
         }
         // Explicit collapse control: the automatic sidebar toggle doesn't render
         // reliably with a custom (non-List) rail, so drive `columnVisibility`
@@ -158,6 +184,17 @@ struct TranscriptionsView: View {
 
             Spacer(minLength: 0)
 
+            // Only while the bin holds something (Hendri, 2026-11-20: "on the
+            // far left hand navigation when available"), so the rail is three
+            // items most of the time.
+            if store.binCount > 0 {
+                railRow(label: "\(RailSection.recentlyDeleted.label) · \(store.binCount)",
+                        systemImage: RailSection.recentlyDeleted.systemImage,
+                        selected: section == .recentlyDeleted) {
+                    section = .recentlyDeleted
+                }
+            }
+
             // Settings is the only bottom item now; Quit moved inside it (and
             // stays on the menu-bar right-click menu, which is what keeps the
             // "Quit must always be reachable" invariant true when the rail is
@@ -185,7 +222,7 @@ struct TranscriptionsView: View {
                 .font(.body)
                 .fontWeight(selected ? .medium : .regular)
                 .foregroundStyle(.primary)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 7)
                 .background(

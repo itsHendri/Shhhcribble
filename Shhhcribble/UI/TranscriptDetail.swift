@@ -17,7 +17,7 @@ struct TranscriptDetail: View {
     @ObservedObject var toast: ToastState
 
     @State private var tab: Tab = .transcript
-    @State private var showingDeleteConfirm = false
+    @EnvironmentObject private var undo: UndoState
     @State private var isSummarizing = false
     /// Non-nil only while a long transcript is being summarized in sections.
     @State private var summaryProgress: TranscriptSummarizer.Progress?
@@ -54,12 +54,14 @@ struct TranscriptDetail: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
-        .alert("Delete this transcript?", isPresented: $showingDeleteConfirm) {
-            Button("Delete", role: .destructive) { store.delete(transcript.id) }
-            Button("Cancel", role: .cancel) { }
-        } message: {
-            Text("This permanently removes it from Shhhcribble. A transcribed file's .txt sidecar isn't affected.")
-        }
+    }
+
+    /// Into the bin, with the Undo line (Hendri, 2026-11-20). A transcribed
+    /// file's .txt sidecar is not touched either way.
+    private func moveToBin() {
+        let id = transcript.id
+        store.trashTranscript(id: id)
+        undo.show("Moved to Recently Deleted") { [store] in store.restoreTranscript(id: id) }
     }
 
     private var header: some View {
@@ -91,7 +93,7 @@ struct TranscriptDetail: View {
                 Button(action: copy) { Image(systemName: "square.on.square") }
                     .help("Copy transcript")
                     .accessibilityLabel("Copy transcript")
-                Button(role: .destructive) { showingDeleteConfirm = true } label: { Image(systemName: "trash") }
+                Button(role: .destructive) { moveToBin() } label: { Image(systemName: "trash") }
                     .help("Delete transcript")
                     .accessibilityLabel("Delete transcript")
             }
@@ -222,8 +224,8 @@ struct TranscriptDetail: View {
                             .font(.system(size: 13))
                     }
                     .buttonStyle(.borderless)
-                    .help("Add to Notes")
-                    .accessibilityLabel("Add action item to Notes")
+                    .help("Add to Tasks")
+                    .accessibilityLabel("Add action item to Tasks")
                 }
                 Text(item.text)
                     .textSelection(.enabled)
@@ -232,7 +234,7 @@ struct TranscriptDetail: View {
                     TagCapsule(label)
                 }
                 if existing != nil {
-                    Text("In Notes")
+                    Text(existing?.isTask == true ? "In Tasks" : "In Notes")
                         .font(.caption2).foregroundStyle(.tertiary)
                 }
             }

@@ -220,10 +220,19 @@ final class MenuBarController: NSObject {
         applyTint()
     }
 
+    /// A task has come due and is not done yet. The bell stays until it is
+    /// ticked or snoozed, as the durable signal behind the passing banner.
+    func setReminderDue(_ due: Bool) {
+        guard reminderDue != due else { return }
+        reminderDue = due
+        applyTint()
+    }
+    private var reminderDue = false
+
     /// The status the icon currently reflects. Priority: recording > pending
-    /// call offer > update waiting > idle.
+    /// call offer > task due > update waiting > idle.
     private enum IconStatus {
-        case idle, recording, callOffer, updateWaiting
+        case idle, recording, callOffer, reminderDue, updateWaiting
 
         /// A distinct glyph for the states that aren't about the microphone,
         /// so they don't rely on telling red from amber. Nil means "keep the
@@ -238,6 +247,7 @@ final class MenuBarController: NSObject {
             switch self {
             case .idle, .recording: return nil       // the app's own icon
             case .callOffer:        return "phone.fill"
+            case .reminderDue:      return "bell.fill"
             case .updateWaiting:    return "arrow.down.circle.fill"
             }
         }
@@ -247,6 +257,7 @@ final class MenuBarController: NSObject {
             case .idle:          return nil
             case .recording:     return .systemRed
             case .callOffer:     return .systemBlue
+            case .reminderDue:   return .systemOrange
             case .updateWaiting: return .systemOrange
             }
         }
@@ -256,6 +267,7 @@ final class MenuBarController: NSObject {
             case .idle:          return "Shhhcribble"
             case .recording:     return "Shhhcribble — recording"
             case .callOffer:     return "Shhhcribble — call detected, transcript offered"
+            case .reminderDue:   return "Shhhcribble — a task is due"
             case .updateWaiting: return "Shhhcribble — update available"
             }
         }
@@ -264,6 +276,7 @@ final class MenuBarController: NSObject {
     private var currentStatus: IconStatus {
         if isRecording { return .recording }
         if callOfferAppName != nil { return .callOffer }
+        if reminderDue { return .reminderDue }
         if updateBadged { return .updateWaiting }
         return .idle
     }

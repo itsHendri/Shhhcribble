@@ -51,7 +51,16 @@ public struct SyncRow: Equatable, Sendable {
     /// A fingerprint of the fields that travel. Two rows with the same hash
     /// would upload identical records, so nothing needs sending. `modifiedAt`
     /// is deliberately not in it: a change of timestamp alone is not a change.
-    public var contentHash: String {
+    public var contentHash: String { Self.hash(fields) }
+
+    /// The hash without the bin fields. A row's edit time is stamped from
+    /// this one, so putting something in the bin or taking it out is never
+    /// an edit and never wins a conflict over a real change made elsewhere.
+    public var editHash: String {
+        Self.hash(fields.filter { $0.key != "deletedAt" && $0.key != "trashChangedAt" })
+    }
+
+    private static func hash(_ fields: [String: SyncValue]) -> String {
         let text = fields.keys.sorted().map { "\($0)=\(fields[$0]!.canonical)" }.joined(separator: "\u{1F}")
         return SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
     }
@@ -158,6 +167,8 @@ public enum SyncMapper {
         if let v = t.summaryGeneratedAt { f["summaryGeneratedAt"] = .double(v.timeIntervalSince1970) }
         if let v = t.styleName { f["styleName"] = .string(v) }
         if let v = t.styleID { f["styleID"] = .string(v) }
+        if let v = t.deletedAt { f["deletedAt"] = .double(v.timeIntervalSince1970) }
+        if let v = t.trashChangedAt { f["trashChangedAt"] = .double(v.timeIntervalSince1970) }
         return SyncRow(kind: .transcript, id: t.id, modifiedAt: modifiedAt, fields: f)
     }
 
@@ -176,11 +187,13 @@ public enum SyncMapper {
         t.summaryGeneratedAt = date(row, "summaryGeneratedAt")
         t.styleName = string(row, "styleName")
         t.styleID = string(row, "styleID")
+        t.deletedAt = date(row, "deletedAt")
+        t.trashChangedAt = date(row, "trashChangedAt")
         if let existing {
             // Device-local: where the source file was on this Mac, and whether
             // it is on this screen.
             t.sourcePath = existing.sourcePath
-            t.stuck = existing.stuck
+            t.stuck = t.isTrashed ? false : existing.stuck
             t.pinned = existing.pinned
             t.notes = existing.notes
         }
@@ -263,7 +276,7 @@ extension SyncKind {
                     "deletedAt", "trashChangedAt"]
         case .transcript:
             return ["createdAt", "source", "title", "text", "rawText", "fileName", "durationSec", "summary",
-                    "actionItems", "summaryGeneratedAt", "styleName", "styleID"]
+                    "actionItems", "summaryGeneratedAt", "styleName", "styleID", "deletedAt", "trashChangedAt"]
         case .dictionaryEntry:
             return ["phrase", "replacement", "caseSensitive"]
         case .style:
@@ -304,7 +317,9 @@ public enum SyncConflict {
             if otherAt > keptAt { for key in keys { keep.fields[key] = other.fields[key] } }
         }
         switch keep.kind {
-        case .transcript: carry(["summary", "actionItems", "summaryGeneratedAt"], judgedBy: "summaryGeneratedAt")
+        case .transcript:
+            carry(["summary", "actionItems", "summaryGeneratedAt"], judgedBy: "summaryGeneratedAt")
+            carry(["deletedAt", "trashChangedAt"], judgedBy: "trashChangedAt")
         case .note:
             carry(["done", "completedAt", "doneChangedAt"], judgedBy: "doneChangedAt")
             // A spoken note can carry a summary too, judged the same way.

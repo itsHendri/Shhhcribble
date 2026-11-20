@@ -13,9 +13,10 @@ final class StudioShellTests: XCTestCase {
 
     func testRailIsTheLockedDestinationsInOrder() {
         XCTAssertEqual(TranscriptionsView.RailSection.allCases,
-                       [.dictations, .notes, .settings],
+                       [.dictations, .notes, .recentlyDeleted, .settings],
                        "The rail's shape is locked in the wireframes decision record — "
-                       + "update that first if this is a deliberate change.")
+                       + "update that first if this is a deliberate change. Recently Deleted "
+                       + "joined on 2026-11-20 and shows only while the bin holds something.")
     }
 
     func testSettingsHoldsTheSevenLockedPagesInOrder() {
@@ -45,7 +46,7 @@ final class StudioShellTests: XCTestCase {
     /// silently is how a saved selection stops matching.
     func testRailIdentifiersAreStable() {
         XCTAssertEqual(TranscriptionsView.RailSection.allCases.map(\.id),
-                       ["dictations", "notes", "settings"])
+                       ["dictations", "notes", "recentlyDeleted", "settings"])
         XCTAssertEqual(TranscriptionsView.SettingsPage.allCases.map(\.id),
                        ["preferences", "styles", "dictionary", "backup", "sync", "recorder", "feedback"])
     }
