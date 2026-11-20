@@ -55,7 +55,7 @@ struct BackupSettingsView: View {
             } header: {
                 Text("Move or restore").font(.sectionTitle)
             } footer: {
-                Text("The file holds your dictations, documents, notes, dictionary and styles. Settings and audio are not in it. "
+                Text("The file holds your dictations, notes (with transcribed files and calls), dictionary and styles. Settings and audio are not in it. "
                      + "Import adds what is missing and never replaces what is already here.")
             }
         }

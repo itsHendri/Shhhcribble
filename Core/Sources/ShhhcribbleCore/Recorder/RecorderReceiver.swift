@@ -101,7 +101,10 @@ public final class RecorderReceiver {
 
         for item in items {
             let noteID = Self.noteID(forRecording: item.id)
-            if store.notes.contains(where: { $0.id == noteID }) {
+            // In the bin counts as here: a recording the user deleted must not
+            // be transcribed and saved again.
+            if store.notes.contains(where: { $0.id == noteID })
+                || store.trashedNotes.contains(where: { $0.id == noteID }) {
                 // Saved already. Clearing the mailbox is all that is left.
                 try? await mailbox.delete(id: item.id)
                 report.alreadyHere += 1
@@ -177,7 +180,8 @@ public final class RecorderReceiver {
         }
 
         // The note is saved before the mailbox is touched.
-        guard !store.notes.contains(where: { $0.id == noteID }) else { return }
+        guard !store.notes.contains(where: { $0.id == noteID }),
+              !store.trashedNotes.contains(where: { $0.id == noteID }) else { return }
         store.addNote(note)
         guard store.notes.contains(where: { $0.id == noteID }) else {
             throw ReceiveError.notSaved

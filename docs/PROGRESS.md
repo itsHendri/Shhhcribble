@@ -22,6 +22,7 @@ Status per step of the running order in [ROADMAP.md](ROADMAP.md).
 | 6b Sync | on branch `shhhcribble/sync`, not merged. Model, conflict rules, bookkeeping and the settings page built; 21 tests with real CloudKit record objects. **The engine has never run against iCloud** | 6a, the CloudKit console schema deploy, a two-device try |
 | 7 Recorder receiver | on branch `shhhcribble/recorder-receiver` (on top of the sync branch), not merged. Receive flow, routing, WAV repair, mailbox client, settings page and timer built; 21 tests against a fake mailbox | the mailbox contract from the recorder session, a Worker address and token, the tasks design pick for the pending-meeting screen and the calendar write |
 | Shared store (2026-11-20) | write-ahead logging, `LibraryReader` for a widget or keyboard, the change signal, schema v16 to v18 (the sync and recorder table changes brought forward, then tags and a summary on notes), tests no longer open the real library, `appendToNote`, `addNoteIfAbsent`. The product split is not done | nothing |
+| Recently Deleted (2026-11-20) | schema v19, bin in the shared store, widget skips it. Mac delete unchanged; sync mapping goes into the sync branch | nothing |
 | 4 Tasks, screens | not started | Hendri's pick on the Design canvas (page `? Review`) |
 
 ## Earlier notes (moved from CLAUDE.md)

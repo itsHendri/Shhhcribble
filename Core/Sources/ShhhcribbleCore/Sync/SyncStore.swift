@@ -94,7 +94,9 @@ extension TranscriptStore {
     /// and calls), notes, tasks, the dictionary and styles still sync.
     public func syncRows(includeDictations: Bool, now: Date = Date()) -> [SyncRow] {
         var book = syncBookkeeping()
-        var rows: [SyncRow] = notes.map(SyncMapper.row(for:))
+        // The bin too. A binned note is still a row on the server; leaving it
+        // out here would read it as deleted and send a real delete.
+        var rows: [SyncRow] = (notes + trashedNotes).map(SyncMapper.row(for:))
 
         func stamped(_ draft: SyncRow) -> SyncRow {
             var row = draft
@@ -136,9 +138,7 @@ extension TranscriptStore {
     public func applyRemote(_ row: SyncRow, systemFields: Data?) {
         switch row.kind {
         case .note:
-            let existing = notes.first { $0.id == row.id }
-            let note = SyncMapper.note(from: row, existing: existing)
-            if existing != nil { updateNote(note, modifiedAt: row.modifiedAt) } else { addNote(note) }
+            applyRemoteNote(row)
         case .transcript:
             let existing = transcripts.first { $0.id == row.id }
             guard let transcript = SyncMapper.transcript(from: row, existing: existing) else { return }
@@ -167,12 +167,39 @@ extension TranscriptStore {
                                                             modifiedAt: row.modifiedAt))
     }
 
+    /// A note from another device, which may be going into the bin, coming
+    /// out of it, or staying where it is.
+    ///
+    /// `updateNote` only edits live notes and never touches the bin columns,
+    /// so a binned note is brought out for the edit and the bin state is set
+    /// last, from the row.
+    private func applyRemoteNote(_ row: SyncRow) {
+        let live = notes.first { $0.id == row.id }
+        let binned = trashedNotes.first { $0.id == row.id }
+        let note = SyncMapper.note(from: row, existing: live ?? binned)
+        guard live != nil || binned != nil else {
+            addNote(note)
+            return
+        }
+        if binned != nil {
+            _ = setTrashState(id: note.id, deletedAt: nil, changedAt: note.trashChangedAt ?? row.modifiedAt, clearStuck: false)
+            reloadNotesTable()
+        }
+        updateNote(note, modifiedAt: row.modifiedAt)
+        if note.isTrashed || binned != nil {
+            _ = setTrashState(id: note.id, deletedAt: note.deletedAt,
+                              changedAt: note.trashChangedAt ?? row.modifiedAt, clearStuck: note.isTrashed)
+            reloadNotesTable()
+            renumberNotePositions(from: 0)
+        }
+    }
+
     /// A row was deleted on another device. Delete beats edit: it goes here
     /// too, whatever state it was in.
     public func applyRemoteDeletion(recordName: String) {
         guard let id = UUID(uuidString: recordName) else { return }
         let kind = syncBookkeeping()[recordName]?.kind
-        if kind == .note || (kind == nil && notes.contains { $0.id == id }) { deleteNote(id: id) }
+        if kind == .note || (kind == nil && (notes + trashedNotes).contains { $0.id == id }) { deleteNote(id: id) }
         if kind == .transcript || (kind == nil && transcripts.contains { $0.id == id }) { delete(id) }
         if kind == .dictionaryEntry || (kind == nil && dictionaryEntries.contains { $0.id == id }) { deleteDictionaryEntry(id: id) }
         if kind == .style || (kind == nil && styles.contains { $0.id == id }) { deleteStyle(id: id) }

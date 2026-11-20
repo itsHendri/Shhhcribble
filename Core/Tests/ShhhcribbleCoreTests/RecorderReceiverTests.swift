@@ -177,6 +177,21 @@ final class RecorderReceiverTests: XCTestCase {
         XCTAssertEqual(box.deleted, [id.uuidString])
     }
 
+    func testARecordingAlreadyInTheBinIsNotMadeAgain() async {
+        let s = store(), box = FakeMailbox()
+        let id = UUID()
+        // The phone saved it, the user deleted it, sync brought the bin here.
+        s.addNote(Note(id: id, createdAt: now, modifiedAt: now, text: "deleted on the phone"))
+        s.trashNote(id: id)
+        box.add(id.uuidString, wav())
+        let report = await receiver(s, box, says: [id.uuidString: "would come back"]).checkNow()
+
+        XCTAssertEqual(report.alreadyHere, 1)
+        XCTAssertTrue(s.notes.isEmpty)
+        XCTAssertEqual(s.trashedNotes.map(\.text), ["deleted on the phone"])
+        XCTAssertEqual(box.deleted, [id.uuidString])
+    }
+
     /// Saved, then the delete failed (the Mac slept). The next run must clear
     /// the mailbox and must not make a second note.
     func testACrashBetweenSaveAndDeleteLeavesOneNote() async {
