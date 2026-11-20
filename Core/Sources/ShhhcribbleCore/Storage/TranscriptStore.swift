@@ -501,6 +501,7 @@ public final class TranscriptStore: ObservableObject {
             store.migrateTranscriptNotesIfNeeded()
         }
         store.seedExampleDictionaryIfNeeded()
+        store.adoptFixedExampleIDs()
         store.seedBuiltInStylesIfNeeded()
         if runLegacyMacMigrations {
             store.refreshBuiltInStylePromptsIfNeeded()
@@ -773,15 +774,60 @@ public final class TranscriptStore: ObservableObject {
         defer { defaults.set(true, forKey: Self.dictionarySeedFlagKey) }
         guard dictionaryEntries.isEmpty else { return }
 
-        let examples: [(String, String)] = [
-            ("scribble, shribble, shcribble", "Shhhcribble"),
-            ("henry, hendry, henri", "Hendri"),
-            ("tury, turi, tewri", "Tiuri"),
-        ]
-        addDictionaryEntries(examples.map {
-            DictionaryEntry(phrase: $0.0, replacement: $0.1, caseSensitive: false)
+        addDictionaryEntries(Self.exampleDictionary.map {
+            DictionaryEntry(id: $0.id, phrase: $0.phrase, replacement: $0.replacement, caseSensitive: false)
         })
-        log.notice("Seeded \(examples.count) example dictionary entries.")
+        log.notice("Seeded \(Self.exampleDictionary.count) example dictionary entries.")
+    }
+
+    /// The seeded examples, with ids that are the same on every device, so a
+    /// Mac and an iPhone that each seed them end up with one row each and not
+    /// two once they sync (found on the first real sync, 2026-11-20). Never
+    /// change an id here: it would double the examples again.
+    public nonisolated static let exampleDictionary: [(id: UUID, phrase: String, replacement: String)] = [
+        (UUID(uuidString: "5EED0001-5C21-4B1E-9D1C-000000000001")!, "scribble, shribble, shcribble", "Shhhcribble"),
+        (UUID(uuidString: "5EED0001-5C21-4B1E-9D1C-000000000002")!, "henry, hendry, henri", "Hendri"),
+        (UUID(uuidString: "5EED0001-5C21-4B1E-9D1C-000000000003")!, "tury, turi, tewri", "Tiuri"),
+    ]
+
+    /// Give examples seeded before the ids were fixed their fixed id, and
+    /// drop an exact copy of one when the fixed row is already here. Only
+    /// rows that are still word for word the example are touched: an example
+    /// the user edited is theirs and keeps its id. Runs at every open; it does
+    /// nothing once the ids are settled.
+    public func adoptFixedExampleIDs() {
+        guard db != nil, schemaIsCurrent else { return }
+        var changed = false
+        for example in Self.exampleDictionary {
+            let copies = dictionaryEntries.filter {
+                $0.id != example.id && $0.phrase == example.phrase
+                    && $0.replacement == example.replacement && !$0.caseSensitive
+            }
+            guard !copies.isEmpty else { continue }
+            var rest = copies[...]
+            if !dictionaryEntries.contains(where: { $0.id == example.id }), let first = rest.popFirst() {
+                if exec("UPDATE dictionary_entries SET id = ? WHERE id = ?;", bind: { stmt in
+                    sqlite3_bind_text(stmt, 1, example.id.uuidString, -1, Self.SQLITE_TRANSIENT)
+                    sqlite3_bind_text(stmt, 2, first.id.uuidString, -1, Self.SQLITE_TRANSIENT)
+                }) { changed = true }
+            }
+            for copy in rest {
+                if exec("DELETE FROM dictionary_entries WHERE id = ?;", bind: { stmt in
+                    sqlite3_bind_text(stmt, 1, copy.id.uuidString, -1, Self.SQLITE_TRANSIENT)
+                }) { changed = true }
+            }
+        }
+        guard changed else { return }
+        reloadDictionary()
+        let count = dictionaryEntries.count
+        for index in 0..<count {
+            let id = dictionaryEntries[index].id
+            exec("UPDATE dictionary_entries SET position = ? WHERE id = ?;", bind: { stmt in
+                sqlite3_bind_int(stmt, 1, Int32(index))
+                sqlite3_bind_text(stmt, 2, id.uuidString, -1, Self.SQLITE_TRANSIENT)
+            })
+        }
+        log.notice("Gave the example dictionary entries their fixed ids.")
     }
 
     /// Update an existing entry's editable fields (id + position unchanged).
