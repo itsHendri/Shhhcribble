@@ -271,7 +271,9 @@ public final class LibrarySync: ObservableObject {
         let known = book.mapValues { $0.contentHash }
         // Rows still in the library that this device is choosing not to send
         // (dictations, with that switch off) are left alone on the server.
-        let here = Set(store.transcripts.map(\.id.uuidString))
+        // The bin counts as still here: a binned dictation must not be read
+        // as deleted just because dictations are not being sent.
+        let here = Set((store.transcripts + store.trashedTranscripts).map(\.id.uuidString))
         let kept = Set(book.keys.filter { local[$0] == nil && here.contains($0) })
         var plan = SyncPlanner.plan(local: local, known: known, kept: kept)
         if !deletesConfirmed, SyncPlanner.deletesNeedConfirmation(plan, knownCount: known.count) {

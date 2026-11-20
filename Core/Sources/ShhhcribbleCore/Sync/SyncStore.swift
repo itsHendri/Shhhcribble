@@ -100,13 +100,14 @@ extension TranscriptStore {
 
         func stamped(_ draft: SyncRow) -> SyncRow {
             var row = draft
-            let hash = row.contentHash
+            let hash = row.editHash
             var entry = book[row.recordName] ?? SyncBookkeeping(kind: row.kind)
             if entry.localHash != hash {
                 entry.localHash = hash
                 // A row whose content already matches the server's was changed
                 // by the server, not here: keep the time that came with it.
-                if entry.contentHash != hash || entry.modifiedAt == nil { entry.modifiedAt = now }
+                // The bin fields are left out of `hash` (see `editHash`).
+                if entry.contentHash != row.contentHash || entry.modifiedAt == nil { entry.modifiedAt = now }
                 setSyncBookkeeping(row.recordName, entry)
                 book[row.recordName] = entry
             }
@@ -114,7 +115,8 @@ extension TranscriptStore {
             return row
         }
 
-        for t in transcripts where includeDictations || t.source.isDocument {
+        // The bin too, for the same reason as notes above.
+        for t in transcripts + trashedTranscripts where includeDictations || t.source.isDocument {
             rows.append(stamped(SyncMapper.row(for: t, modifiedAt: now)))
         }
         for entry in dictionaryEntries {
@@ -140,7 +142,7 @@ extension TranscriptStore {
         case .note:
             applyRemoteNote(row)
         case .transcript:
-            let existing = transcripts.first { $0.id == row.id }
+            let existing = transcripts.first { $0.id == row.id } ?? trashedTranscripts.first { $0.id == row.id }
             guard let transcript = SyncMapper.transcript(from: row, existing: existing) else { return }
             upsertFromSync(transcript)
         case .dictionaryEntry:
@@ -200,7 +202,7 @@ extension TranscriptStore {
         guard let id = UUID(uuidString: recordName) else { return }
         let kind = syncBookkeeping()[recordName]?.kind
         if kind == .note || (kind == nil && (notes + trashedNotes).contains { $0.id == id }) { deleteNote(id: id) }
-        if kind == .transcript || (kind == nil && transcripts.contains { $0.id == id }) { delete(id) }
+        if kind == .transcript || (kind == nil && (transcripts + trashedTranscripts).contains { $0.id == id }) { delete(id) }
         if kind == .dictionaryEntry || (kind == nil && dictionaryEntries.contains { $0.id == id }) { deleteDictionaryEntry(id: id) }
         if kind == .style || (kind == nil && styles.contains { $0.id == id }) { deleteStyle(id: id) }
         removeSyncBookkeeping(recordName)

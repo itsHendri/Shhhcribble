@@ -6,7 +6,7 @@ This file is the single source of truth for "what Claude should know before touc
 
 ## Design canvas
 
-- **Shhhcribble Mac** (created 2026-11-19): https://claude.ai/artifact/W3s6Kfz9KuPAhFz2ZJPfC4. Page `? Review` holds the tasks round: five wireframes for where tasks live in the window (A to E), three for a pending meeting (1 to 3), and the due banner. Waiting on Hendri's pick. The decision record stays [docs/design/studio-wireframes.md](docs/design/studio-wireframes.md).
+- **Shhhcribble Mac** (created 2026-11-19): https://claude.ai/artifact/W3s6Kfz9KuPAhFz2ZJPfC4. Picked on 2026-11-20 and on page Approved · to build: tasks in an always-there side column (C), a spoken meeting as a card (1), and Recently Deleted as its own page in the rail, for notes, dictations and documents alike. Page `? Review` holds three small calls left: the due banner, an Undo line instead of the delete alert, and whether the task column folds. The decision record stays [docs/design/studio-wireframes.md](docs/design/studio-wireframes.md).
 
 ## What this app is
 
@@ -133,6 +133,21 @@ Built for the iPhone app, whose widget and keyboard open the same file as the ap
 - An adversarial review found seven real gaps the same day; all are fixed with tests except the picture loss in `appendToNote`, which is written at the method and has no caller on the Mac yet.
 - Pinned by `SharedStoreTests` (21 tests). No audio-path touch.
 
+### Recently Deleted holds everything, and the Mac has its page (2026-11-20, later the same day)
+
+Hendri's picks on the Design canvas: one bin for everything deleted, as its own page in the rail; an Undo line instead of the delete alert.
+
+- **Schema v20** adds `transcripts.deletedAt` and `transcripts.trashChangedAt`. Dictations and documents follow every rule notes follow below: `transcripts` is live only, `trashedTranscripts` is the bin, `trashTranscript` / `restoreTranscript` are the only writers of the two columns, binning clears `stuck`, sync reads the bin and judges it by `trashChangedAt`. A restored transcript goes back to its own place in time.
+- `binItems` (both kinds, most recently binned first) and `binCount` are what the page and the rail read. `BinItem.kindLabel` says in words what each was (Note, Task, Dictation, Transcribed file, Transcribed call).
+- **The rail item shows only while the bin holds something** ("on the far left hand navigation when available"), above Settings, as "Recently Deleted · n". When the bin empties while it is open, the window goes back to Dictations. `RailSection` gained `.recentlyDeleted`; `StudioShellTests` pins it.
+- **Deleting no longer asks.** Notes, dictations and documents go to the bin with "Moved to Recently Deleted · Undo" for 6 seconds (`UndoState`, one per window, given to the panes through the environment). Emptying the bin and Delete Now on the page still ask first. An untouched empty note is still dropped for good, and the sticky's "Discard" on an empty note still deletes, because there is nothing to recover.
+- The page (`RecentlyDeletedView`): a list with each item's kind and days left, the item read-only on the right with Restore and Delete Now, Empty Recently Deleted at the foot.
+- **Binning is never an edit for sync.** Transcripts get their edit time from the bookkeeping, so `stamped()` now hashes `SyncRow.editHash` (the row without the two bin fields); the full `contentHash` still decides what uploads. With dictation sync off, binned dictations still count as kept, so binning one never deletes it on the other device.
+- **No ⌘Z on the Undo line.** The Edit menu owns ⌘Z for text and the two would fight; the item is in the bin regardless. The line is announced to VoiceOver.
+- A summary that finishes while its transcript is binned is kept with it. The page purges expired items when it opens, besides at launch.
+- Known, accepted: a second delete within 6 seconds replaces the first one's Undo (the first is still in the bin); the line can sit over the bottom of the pane for those seconds; after Undo the item is not selected again.
+- An adversarial review the same day found two real gaps (the sync one above, and touch targets under 44 px) and several smaller ones; fixed. Not seen running.
+
 ### Recently Deleted: a bin for notes, in the shared library (2026-11-20)
 
 Hendri's ruling in the iPhone session: deleting a note gets Undo plus a Recently Deleted bin. The bin is a state of the row, so it syncs and works from either device.
@@ -144,7 +159,7 @@ Hendri's ruling in the iPhone session: deleting a note gets Undo plus a Recently
 - **Positions stay dense among live notes.** A binned row keeps its old position and may share it with a live one; the loader splits them first and breaks ties by id. Restoring puts the note at the end.
 - **Expiry: 30 days, purged whenever the library is opened** (`makeDefault`). A purge and `emptyTrash` are real deletes, and so is `deleteNote`, which now works on either list.
 - **`addNoteIfAbsent` counts the bin**, so a recorder note the user binned does not come back when the other device delivers it again.
-- **The Mac still deletes for good.** It has no bin screen yet, and a delete that went to an invisible bin would look like a delete that did nothing. When the Mac gets a bin screen, its delete moves to `trashNote`. Notes the phone bins disappear from the Mac's lists as they should.
+- **The Mac deletes into the bin too** since the page above landed.
 - **An import closes position gaps and purges** (`mergeLibrary`): imported rows are numbered after every row here, binned ones included, so live positions are renumbered afterwards.
 - **`emptyTrash` deletes only the ids in `trashedNotes`**, the list the user confirmed, never a row another process binned a moment ago.
 - **Known, accepted:** a binned note does not count as "already added" for `promoteActionItem` (adding the item again makes a new note); and on the Mac, binned rows that arrive through an import are invisible until they expire, while the import toast and Backup page count them.

@@ -370,7 +370,7 @@ private struct NoteDetail: View {
 
     @State private var attributed = NSAttributedString(string: "")
     @State private var saveTask: Task<Void, Never>?
-    @State private var showingDeleteConfirm = false
+    @EnvironmentObject private var undo: UndoState
     /// An edit lives here that the store doesn't have yet. Guards store pushes
     /// and is cleared by `saveNow` — see `RichTextEditor.hasPendingEdit` for
     /// why this replaced focus.
@@ -421,12 +421,6 @@ private struct NoteDetail: View {
             saveNow()
             discardIfUntouched()
         }
-        .alert("Delete this note?", isPresented: $showingDeleteConfirm) {
-            Button("Delete", role: .destructive) { store.deleteNote(id: note.id) }
-            Button("Cancel", role: .cancel) { }
-        } message: {
-            Text("“\(NotesView.preview(note.text))” will be removed. This can't be undone.")
-        }
     }
 
     private var header: some View {
@@ -450,7 +444,7 @@ private struct NoteDetail: View {
                     .buttonStyle(.borderless)
                     .help("Copy note")
                     .accessibilityLabel("Copy note")
-                Button(role: .destructive) { showingDeleteConfirm = true } label: { Image(systemName: "trash") }
+                Button(role: .destructive) { moveToBin() } label: { Image(systemName: "trash") }
                     .buttonStyle(.borderless)
                     .help("Delete note")
                     .accessibilityLabel("Delete note")
@@ -587,6 +581,16 @@ private struct NoteDetail: View {
         lastSyncedText = plain
         lastSyncedRich = rich
         store.updateNote(current)
+    }
+
+    /// Into the bin, with the Undo line (Hendri, 2026-11-20). Saves first, so
+    /// the binned copy holds the last keystrokes.
+    private func moveToBin() {
+        saveTask?.cancel()
+        saveNow()
+        let id = note.id
+        store.trashNote(id: id)
+        undo.show("Moved to Recently Deleted") { [store] in store.restoreNote(id: id) }
     }
 
     /// Drop a note that was created and then left completely untouched, so a
