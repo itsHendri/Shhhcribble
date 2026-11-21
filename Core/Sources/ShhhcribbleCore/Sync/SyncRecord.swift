@@ -100,7 +100,7 @@ public enum SyncMapper {
         if let v = note.deletedAt { f["deletedAt"] = .double(v.timeIntervalSince1970) }
         if let v = note.trashChangedAt { f["trashChangedAt"] = .double(v.timeIntervalSince1970) }
         if let v = note.summary { f["summary"] = .string(v) }
-        if !note.actionItems.isEmpty, let json = try? JSONEncoder().encode(note.actionItems) { f["actionItems"] = .data(json) }
+        if !note.actionItems.isEmpty, let json = try? CanonicalJSON.encode(note.actionItems) { f["actionItems"] = .data(json) }
         if let v = note.summaryGeneratedAt { f["summaryGeneratedAt"] = .double(v.timeIntervalSince1970) }
         return SyncRow(kind: .note, id: note.id, modifiedAt: note.modifiedAt, fields: f)
     }
@@ -173,7 +173,7 @@ public enum SyncMapper {
         if let v = t.fileName { f["fileName"] = .string(v) }
         if let v = t.durationSec { f["durationSec"] = .double(v) }
         if let v = t.summary { f["summary"] = .string(v) }
-        if !t.actionItems.isEmpty, let json = try? JSONEncoder().encode(t.actionItems) { f["actionItems"] = .data(json) }
+        if !t.actionItems.isEmpty, let json = try? CanonicalJSON.encode(t.actionItems) { f["actionItems"] = .data(json) }
         if let v = t.summaryGeneratedAt { f["summaryGeneratedAt"] = .double(v.timeIntervalSince1970) }
         if let v = t.styleName { f["styleName"] = .string(v) }
         if let v = t.styleID { f["styleID"] = .string(v) }
@@ -231,7 +231,7 @@ public enum SyncMapper {
     /// another's newer prompts.
     public static func row(for style: Style, modifiedAt: Date) -> SyncRow? {
         guard !style.isBuiltIn else { return nil }
-        let apps = (try? JSONEncoder().encode(style.activationApps)) ?? Data("[]".utf8)
+        let apps = (try? CanonicalJSON.encode(style.activationApps)) ?? Data("[]".utf8)
         return SyncRow(kind: .style, id: style.id, modifiedAt: modifiedAt, fields: [
             "name": .string(style.name),
             "prompt": .string(style.prompt),
