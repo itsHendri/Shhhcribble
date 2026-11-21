@@ -86,6 +86,17 @@ public enum SyncMapper {
         if let v = note.sourceTranscriptID { f["sourceTranscriptID"] = .string(v.uuidString) }
         if let v = note.sourceActionItem { f["sourceActionItem"] = .string(v) }
         if let json = TagCoding.encode(note.tags) { f["tags"] = .string(json) }
+        // Where the note came from and what was heard. Missing from the
+        // mapping until 2026-11-21, so the first sync wrote them back as
+        // defaults on the phone and its raw words and lengths were lost.
+        f["origin"] = .string(note.origin.rawValue)
+        if let v = note.originDetail { f["originDetail"] = .string(v) }
+        if let v = note.rawText { f["rawText"] = .string(v) }
+        if let v = note.durationSec { f["durationSec"] = .double(v) }
+        if let v = note.eventState { f["eventState"] = .string(v.rawValue) }
+        if let v = note.eventStart { f["eventStart"] = .double(v.timeIntervalSince1970) }
+        if let v = note.eventEnd { f["eventEnd"] = .double(v.timeIntervalSince1970) }
+        f["eventAllDay"] = .double(note.eventAllDay ? 1 : 0)
         if let v = note.deletedAt { f["deletedAt"] = .double(v.timeIntervalSince1970) }
         if let v = note.trashChangedAt { f["trashChangedAt"] = .double(v.timeIntervalSince1970) }
         if let v = note.summary { f["summary"] = .string(v) }
@@ -117,12 +128,27 @@ public enum SyncMapper {
         note.sourceActionItem = string(row, "sourceActionItem")
         note.richText = data(row, "richText")
         note.tags = TagCoding.decode(string(row, "tags"))
+        note.origin = string(row, "origin").flatMap(NoteOrigin.init(rawValue:)) ?? .typed
+        note.originDetail = string(row, "originDetail")
+        note.rawText = string(row, "rawText")
+        note.durationSec = double(row, "durationSec")
+        note.eventState = string(row, "eventState").flatMap(NoteEventState.init(rawValue:))
+        note.eventStart = date(row, "eventStart")
+        note.eventEnd = date(row, "eventEnd")
+        note.eventAllDay = int(row, "eventAllDay") == 1
         note.deletedAt = date(row, "deletedAt")
         note.trashChangedAt = date(row, "trashChangedAt")
         note.summary = string(row, "summary")
         note.actionItems = data(row, "actionItems").flatMap { try? JSONDecoder().decode([ActionItem].self, from: $0) } ?? []
         note.summaryGeneratedAt = date(row, "summaryGeneratedAt")
         if let existing {
+            // Facts about how the note was made never change once set. A
+            // record from a build that did not send them must not wipe them
+            // here: keep what this device has.
+            if row.fields["origin"] == nil { note.origin = existing.origin }
+            if row.fields["originDetail"] == nil { note.originDetail = existing.originDetail }
+            if row.fields["rawText"] == nil { note.rawText = existing.rawText }
+            if row.fields["durationSec"] == nil { note.durationSec = existing.durationSec }
             // A note that arrives in the bin leaves the screen here too.
             note.stuck = note.isTrashed ? false : existing.stuck
             note.pinned = existing.pinned
@@ -254,7 +280,8 @@ extension SyncKind {
         case .note:
             return ["text", "createdAt", "isTask", "done", "dueAllDay", "richText", "completedAt", "dueAt",
                     "doneChangedAt",
-                    "sourceTranscriptID", "sourceActionItem",
+                    "sourceTranscriptID", "sourceActionItem", "origin", "originDetail", "rawText", "durationSec",
+                    "eventState", "eventStart", "eventEnd", "eventAllDay",
                     "tags", "summary", "actionItems", "summaryGeneratedAt",
                     "deletedAt", "trashChangedAt"]
         case .transcript:

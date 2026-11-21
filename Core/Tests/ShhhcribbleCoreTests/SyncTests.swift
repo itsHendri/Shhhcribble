@@ -498,4 +498,40 @@ final class SyncTests: XCTestCase {
         store.addNote(Note(text: "Written after the repair"))
         XCTAssertEqual(TranscriptStore(path: path).notes.map(\.text), ["Written after the repair"])
     }
+
+    // MARK: - Where a note came from travels (2026-11-21)
+
+    func testANotesOriginRawWordsAndLengthTravel() {
+        var note = Note(text: "Cleaned words.")
+        note.origin = .phone
+        note.originDetail = "widget"
+        note.rawText = "um cleaned words"
+        note.durationSec = 14.4
+        note.eventState = .pending
+        note.eventStart = Date(timeIntervalSince1970: 1_800_000_000)
+        note.eventEnd = Date(timeIntervalSince1970: 1_800_003_600)
+        let row = SyncMapper.row(for: note)
+        XCTAssertTrue(Set(row.fields.keys).isSubset(of: Set(SyncKind.note.allFieldKeys)))
+        let back = SyncMapper.note(from: row, existing: nil)
+        XCTAssertEqual(back.origin, .phone)
+        XCTAssertEqual(back.originDetail, "widget")
+        XCTAssertEqual(back.rawText, "um cleaned words")
+        XCTAssertEqual(back.durationSec, 14.4)
+        XCTAssertEqual(back.eventState, .pending)
+        XCTAssertEqual(back.eventEnd, note.eventEnd)
+    }
+
+    func testARecordWithoutThemKeepsWhatThisDeviceKnows() {
+        var here = Note(text: "Said on the phone")
+        here.origin = .phone
+        here.originDetail = "widget"
+        here.rawText = "said on the phone"
+        here.durationSec = 3
+        var older = SyncMapper.row(for: here)
+        for key in ["origin", "originDetail", "rawText", "durationSec"] { older.fields[key] = nil }
+        let merged = SyncMapper.note(from: older, existing: here)
+        XCTAssertEqual(merged.origin, .phone)
+        XCTAssertEqual(merged.rawText, "said on the phone")
+        XCTAssertEqual(merged.durationSec, 3)
+    }
 }
