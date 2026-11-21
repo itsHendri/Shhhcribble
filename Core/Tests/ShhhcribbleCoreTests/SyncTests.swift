@@ -552,4 +552,19 @@ final class SyncTests: XCTestCase {
         XCTAssertTrue(SyncPlanner.plan(local: local, known: known).saves.contains(here.id.uuidString),
                       "the kept fields must go up to the server")
     }
+
+    func testActionItemsEncodeTheSameWhateverOrderTheirKeysCameIn() {
+        let items = [ActionItem(text: "Call the bank", owner: .me, quote: "I will call the bank")]
+        let bytes = String(decoding: try! CanonicalJSON.encode(items), as: UTF8.self)
+        XCTAssertEqual(bytes, #"[{"owner":"me","quote":"I will call the bank","text":"Call the bank"}]"#)
+        var t = Transcript(id: UUID(), createdAt: Date(timeIntervalSince1970: 1_800_000_000), source: .call,
+                           title: "Call", text: "words", rawText: "words")
+        t.actionItems = items
+        let row = SyncMapper.row(for: t, modifiedAt: Date(timeIntervalSince1970: 1_800_000_000))
+        // A record whose bytes came in another key order reads back to the same hash.
+        var other = row
+        other.fields["actionItems"] = .data(Data(#"[{"text":"Call the bank","owner":"me","quote":"I will call the bank"}]"#.utf8))
+        let back = SyncMapper.transcript(from: other, existing: nil)!
+        XCTAssertEqual(SyncMapper.row(for: back, modifiedAt: row.modifiedAt).contentHash, row.contentHash)
+    }
 }

@@ -2960,7 +2960,7 @@ public final class TranscriptStore: ObservableObject {
     /// column. Empty encodes to `"[]"` (the column's NOT NULL default), so an
     /// empty list and a missing value both decode to `[]`.
     private static func encodeApps(_ apps: [String]) -> String {
-        guard let data = try? JSONEncoder().encode(apps),
+        guard let data = try? CanonicalJSON.encode(apps),
               let s = String(data: data, encoding: .utf8) else { return "[]" }
         return s
     }
