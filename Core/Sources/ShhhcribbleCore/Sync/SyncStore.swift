@@ -163,10 +163,28 @@ extension TranscriptStore {
                 addStyle(style)
             }
         }
+        // Only a row that is really here counts as received. If the write
+        // failed (found 2026-11-21: a library missing a column refused every
+        // insert), recording it would make the next pass read it as deleted
+        // here and delete it on every device. Leave it unrecorded instead: it
+        // is neither sent nor deleted, and arrives again after a fix.
+        guard isHereLocally(row) else {
+            log.error("A row from another device could not be written; it is left out of the bookkeeping.")
+            return
+        }
         let hash = row.contentHash
         setSyncBookkeeping(row.recordName, SyncBookkeeping(kind: row.kind, systemFields: systemFields,
                                                             contentHash: hash, localHash: hash,
                                                             modifiedAt: row.modifiedAt))
+    }
+
+    private func isHereLocally(_ row: SyncRow) -> Bool {
+        switch row.kind {
+        case .note: return (notes + trashedNotes).contains { $0.id == row.id }
+        case .transcript: return (transcripts + trashedTranscripts).contains { $0.id == row.id }
+        case .dictionaryEntry: return dictionaryEntries.contains { $0.id == row.id }
+        case .style: return styles.contains { $0.id == row.id }
+        }
     }
 
     /// A note from another device, which may be going into the bin, coming

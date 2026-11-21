@@ -1,6 +1,7 @@
 import XCTest
 import CloudKit
 @testable import ShhhcribbleCore
+import SQLite3
 
 /// Everything about sync that can be proven without an iCloud account: what
 /// travels, what never does, how a record survives the trip through a real
@@ -452,5 +453,49 @@ final class SyncTests: XCTestCase {
         // Neither this test host nor `swift test` carries the iCloud
         // entitlement, so sync must refuse before touching CloudKit.
         XCTAssertFalse(LibrarySync.buildCanUseCloudKit)
+    }
+
+    // MARK: - A failed write is not a received row (2026-11-21)
+
+    func testARowThatCouldNotBeWrittenIsNotRecordedOrDeleted() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("sync-repair-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let path = folder.appendingPathComponent("l.sqlite").path
+        do { _ = TranscriptStore(path: path) }
+        // A library missing a column, as Hendri's was.
+        var handle: OpaquePointer?
+        sqlite3_open(path, &handle)
+        sqlite3_exec(handle, "ALTER TABLE notes DROP COLUMN doneChangedAt;", nil, nil, nil)
+        sqlite3_close(handle)
+        // Opened without the repair: write a remote note and look.
+        let store = TranscriptStore(path: path)
+        XCTAssertTrue(store.schemaIsCurrent, "the repair step has already run on a fresh file")
+        // Simulate the broken insert by removing the column again after open.
+        sqlite3_open(path, &handle)
+        sqlite3_exec(handle, "ALTER TABLE notes DROP COLUMN doneChangedAt;", nil, nil, nil)
+        sqlite3_close(handle)
+        let remote = Note(text: "From the phone")
+        store.applyRemote(SyncMapper.row(for: remote), systemFields: nil)
+        XCTAssertTrue(store.notes.isEmpty)
+        XCTAssertNil(store.syncBookkeeping()[remote.id.uuidString], "a row that is not here must not count as received")
+        let plan = SyncPlanner.plan(local: [:], known: store.syncBookkeeping().mapValues { $0.contentHash })
+        XCTAssertFalse(plan.deletes.contains(remote.id.uuidString))
+    }
+
+    func testTheRepairStepAddsAColumnALibraryMissed() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("sync-repair-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let path = folder.appendingPathComponent("l.sqlite").path
+        do { _ = TranscriptStore(path: path) }
+        var handle: OpaquePointer?
+        sqlite3_open(path, &handle)
+        sqlite3_exec(handle, "ALTER TABLE notes DROP COLUMN doneChangedAt; PRAGMA user_version = 20;", nil, nil, nil)
+        sqlite3_close(handle)
+        let store = TranscriptStore(path: path)
+        XCTAssertTrue(store.schemaIsCurrent)
+        store.addNote(Note(text: "Written after the repair"))
+        XCTAssertEqual(TranscriptStore(path: path).notes.map(\.text), ["Written after the repair"])
     }
 }
