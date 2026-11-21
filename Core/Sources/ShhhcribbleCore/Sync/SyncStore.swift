@@ -172,10 +172,32 @@ extension TranscriptStore {
             log.error("A row from another device could not be written; it is left out of the bookkeeping.")
             return
         }
-        let hash = row.contentHash
+        // The server has `row`. What is here can differ from it: a device
+        // keeps facts the record did not carry (see `SyncMapper.note`). Record
+        // the server's hash as the server's, and the row as it is here as the
+        // local one, so a difference is seen and sent up rather than hidden.
+        // Found 2026-11-21: notes whose origin was restored on the phone
+        // were recorded as matching the server and never sent.
+        let here = rowAsHere(row)
         setSyncBookkeeping(row.recordName, SyncBookkeeping(kind: row.kind, systemFields: systemFields,
-                                                            contentHash: hash, localHash: hash,
+                                                            contentHash: row.contentHash,
+                                                            localHash: here?.editHash ?? row.editHash,
                                                             modifiedAt: row.modifiedAt))
+    }
+
+    /// This device's copy of the row, built straight from the library (not
+    /// through `syncRows`, which stamps bookkeeping and walks every row).
+    private func rowAsHere(_ row: SyncRow) -> SyncRow? {
+        switch row.kind {
+        case .note:
+            return (notes + trashedNotes).first { $0.id == row.id }.map(SyncMapper.row(for:))
+        case .transcript:
+            return (transcripts + trashedTranscripts).first { $0.id == row.id }.map { SyncMapper.row(for: $0, modifiedAt: row.modifiedAt) }
+        case .dictionaryEntry:
+            return dictionaryEntries.first { $0.id == row.id }.map { SyncMapper.row(for: $0, modifiedAt: row.modifiedAt) }
+        case .style:
+            return styles.first { $0.id == row.id }.flatMap { SyncMapper.row(for: $0, modifiedAt: row.modifiedAt) }
+        }
     }
 
     private func isHereLocally(_ row: SyncRow) -> Bool {

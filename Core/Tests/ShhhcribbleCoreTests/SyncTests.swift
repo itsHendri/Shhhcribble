@@ -534,4 +534,22 @@ final class SyncTests: XCTestCase {
         XCTAssertEqual(merged.rawText, "said on the phone")
         XCTAssertEqual(merged.durationSec, 3)
     }
+
+    func testAKeptFieldIsSeenAsDifferentFromTheServerAndSent() {
+        let store = TranscriptStore(path: ":memory:")
+        var here = Note(text: "Said on the phone")
+        here.origin = .phone
+        here.rawText = "said on the phone"
+        here.durationSec = 3
+        store.addNote(here)
+        // The server's copy came from a build that did not send these.
+        var server = SyncMapper.row(for: here)
+        for key in ["origin", "originDetail", "rawText", "durationSec"] { server.fields[key] = nil }
+        store.applyRemote(server, systemFields: nil)
+        XCTAssertEqual(store.notes.first?.rawText, "said on the phone", "kept")
+        let local = Dictionary(uniqueKeysWithValues: store.syncRows(includeDictations: true).map { ($0.recordName, $0.contentHash) })
+        let known = store.syncBookkeeping().mapValues { $0.contentHash }
+        XCTAssertTrue(SyncPlanner.plan(local: local, known: known).saves.contains(here.id.uuidString),
+                      "the kept fields must go up to the server")
+    }
 }

@@ -374,6 +374,9 @@ public final class LibrarySync: ObservableObject {
             let names = changes.modifications.map(\.record.recordID.recordName) + changes.deletions.map(\.recordID.recordName)
             let ids = Set(names.compactMap(UUID.init(uuidString:)))
             if !ids.isEmpty { onRemoteChange?(ids) }
+            // What arrived may differ from what is now here (a device keeps
+            // facts a record left out), so look again and send any difference.
+            if !ids.isEmpty { reconcile() }
 
         case .sentRecordZoneChanges(let sent):
             applyingRemote = true
