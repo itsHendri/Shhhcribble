@@ -366,6 +366,11 @@
 				TargetAttributes = {
 					CF000002000000000000001A = {
 						CreatedOnToolsVersion = 15.0;
+						SystemCapabilities = {
+							com.apple.iCloud = {
+								enabled = 1;
+							};
+						};
 					};
 					CF0000C7000000000000001A = {
 						CreatedOnToolsVersion = 15.0;

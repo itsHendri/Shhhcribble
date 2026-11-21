@@ -109,6 +109,10 @@ Step 5 of the running order. The Mac app and the iPhone app (`../ios-app`, its o
 - **Audio was not touched.** `AudioRecorder`, `MusicPauser`, the hotkey monitor and `TextInserter` have no diff in this step, so no hardware test is triggered.
 - The interface the iPhone session plans against is in the plan file and in the sessions' shared notes folder (`mac-track-a-core-interface.md`).
 
+### A development build that can sync (2026-11-21)
+
+`Distribution/build-sync-test.sh` builds a Debug app signed with the Apple Development certificate of team L9T3PX7HVH and `Distribution/Shhhcribble-dev-icloud.entitlements` (today's keys plus the iCloud container and CloudKit), into `~/Desktop/Shhhcribble Sync Test/`. It syncs against the **Development** CloudKit environment, the same as the iPhone's development build. Set up on 2026-11-21 with Hendri's OK: this MacBook Pro registered as a development device, the Mac App ID `com.shhhcribble.app` given iCloud with the container `iCloud.com.shhhcribble.library` (one Save on the developer site, Hendri's click). The target's `SystemCapabilities` marks iCloud, which only matters to automatic signing; ordinary builds are unchanged. A differently signed app: macOS asks again for the microphone and Accessibility, and the installed app must be quit first. A verified copy of the real library from just before the first Mac sync is in `~/Shhhcribble Backups/` (`…-before-sync.sqlite`).
+
 ### The example dictionary words have fixed ids (2026-11-20)
 
 The first real sync (phone to iCloud) showed every device seeds the three example words with its own random ids, so two devices would end up with each word twice. `TranscriptStore.exampleDictionary` now carries one fixed id per example, and `adoptFixedExampleIDs()` (every open, from `makeDefault`) moves an example still word for word as seeded onto its fixed id, or drops an exact copy beside it. An example the user edited keeps its id. On a device that already synced the old ids, the old records are deleted from the server and the fixed ones sent: three deletes, under the held-deletes threshold. **Never change one of these ids.** Pinned by `ExampleDictionaryTests`.
