@@ -121,7 +121,9 @@ The signed test build on this Mac and the iPhone's development build synced Hend
 - **The fix:** schema v21 is a repair step that adds any column the later steps add, idempotently; and `applyRemote` now records a row only if it is really here afterwards. The Mac's `sync_records` and `sync_state` were emptied with the app quit (what turning sync off does) before it was opened again.
 - **The lesson, for the ladder:** a migration step must not change after anything has run it, released or not. The early v16 had run on a real library through the test suite; the guard in `AppDelegate` now keeps tests away from it.
 - One batch of 250 transcript saves failed once (CKError 2, then 20) and the engine's own retry sent them a minute later.
-- Not tried yet: changes coming back down to the phone, edits on both sides, a tick from the widget, the bin, held deletes, the Production deploy.
+- **The Mac fetches by itself now.** With no push on the Mac, the engine fetched only at launch, so nothing from the phone came down afterwards. `AppDelegate` asks for changes every 3 minutes, on wake and when the window opens.
+- **The Note mapping left out origin, originDetail, rawText, durationSec and the meeting fields** until a2587c6, so the phone's notes lost their raw words and lengths on their first trip; two were restored from a copy, one is lost. A record without these four now keeps what the device has.
+- Not tried yet: edits on both sides, a tick from the widget, the bin, held deletes, the Production deploy.
 
 ### The example dictionary words have fixed ids (2026-11-20)
 
