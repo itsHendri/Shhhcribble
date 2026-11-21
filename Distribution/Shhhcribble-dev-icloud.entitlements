@@ -22,5 +22,10 @@
     <array>
         <string>CloudKit</string>
     </array>
+    <!-- Silent pushes. Apple's sync engine fetches only when iCloud says
+         something changed, and says so by push; without this the Mac never
+         received a change made on the phone (2026-11-21). -->
+    <key>com.apple.developer.aps-environment</key>
+    <string>development</string>
 </dict>
 </plist>

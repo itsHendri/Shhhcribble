@@ -367,6 +367,9 @@
 					CF000002000000000000001A = {
 						CreatedOnToolsVersion = 15.0;
 						SystemCapabilities = {
+							com.apple.Push = {
+								enabled = 1;
+							};
 							com.apple.iCloud = {
 								enabled = 1;
 							};

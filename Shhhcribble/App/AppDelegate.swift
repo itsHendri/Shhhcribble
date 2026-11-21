@@ -276,6 +276,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task { await librarySync.enable() }
         }
         startSyncFetching()
+        // Silent pushes are how iCloud tells the sync engine there is
+        // something to fetch. Harmless in a build without the push
+        // entitlement: registration just fails.
+        NSApp.registerForRemoteNotifications()
 
         // The user must always have a valid, selectable active style. If the
         // stored id points at a deleted style (or the retired "off"), reset to
@@ -1602,6 +1606,18 @@ extension AppDelegate {
         case .upToDate, .failed: Task { await librarySync.syncNow() }
         default: break
         }
+    }
+}
+
+// MARK: - Push registration
+
+extension AppDelegate {
+    func application(_ application: NSApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        Logger(subsystem: "com.shhhcribble.app", category: "sync").notice("Registered for iCloud change pushes.")
+    }
+
+    func application(_ application: NSApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        Logger(subsystem: "com.shhhcribble.app", category: "sync").notice("No iCloud change pushes in this build: \(error.localizedDescription, privacy: .public)")
     }
 }
 
