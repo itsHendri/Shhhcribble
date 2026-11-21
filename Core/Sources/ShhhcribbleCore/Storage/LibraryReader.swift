@@ -227,5 +227,5 @@ public final class LibraryReader: @unchecked Sendable {
 /// `latestSchemaVersion` is the same value; it is defined from this one so the
 /// two cannot drift.
 public enum LibrarySchema {
-    public static let version: Int32 = 20
+    public static let version: Int32 = 21
 }

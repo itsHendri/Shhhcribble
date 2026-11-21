@@ -459,7 +459,7 @@ public final class TranscriptStore: ObservableObject {
     }
 
     var db: OpaquePointer?
-    private let log = Logger(subsystem: "com.shhhcribble.app", category: "store")
+    let log = Logger(subsystem: "com.shhhcribble.app", category: "store")
 
     /// SQLite wants a copy of bound strings — its default is to reference the
     /// caller's buffer, which is freed before `step`. Force a transient copy.
@@ -2340,6 +2340,38 @@ public final class TranscriptStore: ObservableObject {
             guard exec("PRAGMA user_version = 20;", bind: nil) else { return }
             log.notice("Migrated schema to v20 (dictations and documents in the bin).")
             version = 20
+        }
+
+        if version < 21 {
+            // Repair. Found on Hendri's own library, 2026-11-21: its v16 ran
+            // during early branch tests, before `doneChangedAt` was added to
+            // that step, so the column never arrived and every note insert
+            // failed. Every column the later steps add is checked again here;
+            // `addColumns` only adds what is missing, so on a library that
+            // took the steps as released this does nothing.
+            guard addColumns([
+                ("doneChangedAt", "REAL"), ("dueAllDay", "INTEGER NOT NULL DEFAULT 0"),
+                ("origin", "TEXT NOT NULL DEFAULT 'typed'"), ("originDetail", "TEXT"),
+                ("rawText", "TEXT"), ("durationSec", "REAL"),
+                ("eventState", "TEXT"), ("eventStart", "REAL"), ("eventEnd", "REAL"),
+                ("eventAllDay", "INTEGER NOT NULL DEFAULT 0"),
+                ("tags", "TEXT"), ("summary", "TEXT"), ("actionItems", "TEXT"), ("summaryGeneratedAt", "REAL"),
+                ("deletedAt", "REAL"), ("trashChangedAt", "REAL"),
+            ], to: "notes"),
+            addColumns([("deletedAt", "REAL"), ("trashChangedAt", "REAL")], to: "transcripts") else {
+                log.error("Schema v21 repair failed; leaving user_version at \(version) to retry next launch.")
+                return
+            }
+            exec("""
+            CREATE TABLE IF NOT EXISTS sync_records (
+                recordName TEXT PRIMARY KEY, recordType TEXT NOT NULL, systemFields BLOB,
+                contentHash TEXT, localHash TEXT, modifiedAt REAL
+            );
+            """, bind: nil)
+            exec("CREATE TABLE IF NOT EXISTS sync_state (id INTEGER PRIMARY KEY CHECK (id = 1), data BLOB NOT NULL);", bind: nil)
+            guard exec("PRAGMA user_version = 21;", bind: nil) else { return }
+            log.notice("Migrated schema to v21 (repair: columns a test run had skipped).")
+            version = 21
         }
 
         schemaIsCurrent = version == Self.latestSchemaVersion
