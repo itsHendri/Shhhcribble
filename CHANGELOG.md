@@ -10,6 +10,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **"Couldn't make a summary" on short spoken notes.** A faithful summary
+  ("The speaker mentioned setting up voice notes…") was thrown away by the
+  check against made-up summaries, because it counted words like "the
+  speaker mentioned" that a speaker never says. It now counts only the words
+  that carry meaning, so real summaries pass and invented ones still don't.
+
 ### Changed
 - **One look with the iPhone app.** One blue everywhere (slightly deeper in
   light mode so it stays readable on grey), round checkboxes in the task
