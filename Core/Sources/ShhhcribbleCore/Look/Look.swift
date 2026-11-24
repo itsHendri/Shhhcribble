@@ -42,8 +42,10 @@ public enum Look {
     public static let accentFill = LookColor(light: 0x0064EB, dark: 0x0064EB)
 
     /// Blue words on a grey control (a bordered button, the iPhone's grey
-    /// pills). #3D8BFF reaches 4.2:1 on the dark grey #2C2C2E; this 5:1.
-    public static let accentOnGrey = LookColor(light: 0x0064EB, dark: 0x5A9CFF)
+    /// pills). #3D8BFF reaches 4.2:1 on the dark grey #2C2C2E; this 5:1. The
+    /// light value is deeper than the accent: #0064EB measured 4.47:1 on the
+    /// iPhone's grey button (#EDEDEF), this 4.93:1.
+    public static let accentOnGrey = LookColor(light: 0x005EDD, dark: 0x5A9CFF)
 
     /// An overdue task's due words sit on this fill. Never the only sign:
     /// the word "overdue" is always written.

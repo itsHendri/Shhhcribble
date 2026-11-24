@@ -77,6 +77,8 @@ final class ShelfTextTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(Look.contrast(0xFFFFFF, Look.accentFill.light), 4.5)
         XCTAssertGreaterThanOrEqual(Look.contrast(0xFFFFFF, Look.accentFill.dark), 4.5)
         XCTAssertGreaterThanOrEqual(Look.contrast(Look.accentOnGrey.dark, 0x2C2C2E), 4.5)
+        XCTAssertGreaterThanOrEqual(Look.contrast(Look.accentOnGrey.light, 0xEDEDEF), 4.5)
+        XCTAssertGreaterThanOrEqual(Look.contrast(Look.accentOnGrey.light, 0xE5E5EA), 4.5)
         // Overdue words on their fill.
         XCTAssertGreaterThanOrEqual(Look.contrast(Look.overdueText.light, Look.overdueFill.light), 4.5)
         XCTAssertGreaterThanOrEqual(Look.contrast(Look.overdueText.dark, Look.overdueFill.dark), 4.5)
