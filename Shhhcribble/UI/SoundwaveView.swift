@@ -196,8 +196,9 @@ struct SoundwaveView: View {
 
     private var dotColor: Color {
         switch viewModel.state {
-        case .recording:    return Color(red: 0.25, green: 0.55, blue: 1.0)
-        case .transcribing: return Color(red: 0.65, green: 0.50, blue: 1.0)  // violet = on-device AI working
+        // The shared accent on the dark pill (the look pick, 2026-11-24). The
+        // two states differ by their glyph and words, never by this dot alone.
+        case .recording, .transcribing: return Color(lookOnDark: Look.accent)
         case .copied:       return .green
         case .noResult:     return .white.opacity(0.3)
         case .info:         return .white.opacity(0.45)

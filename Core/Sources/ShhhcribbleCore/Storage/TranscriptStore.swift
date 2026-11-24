@@ -1640,8 +1640,10 @@ public final class TranscriptStore: ObservableObject {
         return note
     }
 
-    /// Add a transcript action item to Notes. Idempotent: if the item was
-    /// already added, returns the existing note untouched.
+    /// Add a summary's action item as a task. Idempotent: if the item was
+    /// already added, returns the existing note untouched. `transcriptID` is
+    /// the id of what was summarised: a transcript, or (since 2026-11-24) a
+    /// note, whose summary now offers Add task too.
     @discardableResult
     public func promoteActionItem(transcriptID: UUID, item: String) -> Note {
         if let existing = noteForActionItem(transcriptID: transcriptID, item: item) {
