@@ -6,7 +6,7 @@ This file is the single source of truth for "what Claude should know before touc
 
 ## Design canvas
 
-- **Shhhcribble Mac** (created 2026-11-19): https://claude.ai/artifact/W3s6Kfz9KuPAhFz2ZJPfC4. Picked on 2026-11-20 and on page Approved · to build: tasks in an always-there side column (C), a spoken meeting as a card (1), and Recently Deleted as its own page in the rail, for notes, dictations and documents alike. Page `? Review` holds three small calls left: the due banner, an Undo line instead of the delete alert, and whether the task column folds. The decision record stays [docs/design/studio-wireframes.md](docs/design/studio-wireframes.md).
+- **Shhhcribble Mac** (created 2026-11-19): https://claude.ai/artifact/W3s6Kfz9KuPAhFz2ZJPfC4. Picked on 2026-11-20 and on page Approved · to build: tasks in an always-there side column (C), a spoken meeting as a card (1), and Recently Deleted as its own page in the rail, for notes, dictations and documents alike. The Mac and iPhone alignment round (2026-11-24) is picked: list row C, summary on top (notes, calls and files alike), tasks, bin, undo and meeting card as built, bin words Restore / Empty on both. Not built yet; see the design record. The look round (2026-11-24) is picked too: C, one blue (`#0064EB` light, the nearest passing value to the picked `#006AFA`; `#3D8BFF` dark; values in `Core/.../Look/Look.swift`) and system backgrounds on Mac, iPhone and widget, round checkboxes everywhere. Not built yet. The decision record stays [docs/design/studio-wireframes.md](docs/design/studio-wireframes.md).
 
 ## What this app is
 
