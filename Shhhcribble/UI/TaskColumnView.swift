@@ -299,6 +299,7 @@ private struct TaskEditor: View {
                 Button("Done") { save(); onClose() }
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(.borderedProminent)
+                    .accentFill()
             }
             .controlSize(.large)
         }
@@ -371,6 +372,7 @@ private struct MeetingCard: View {
                     Text(isConfirming ? "Adding…" : "Add to Calendar").frame(maxWidth: .infinity, minHeight: 44)
                 }
                     .buttonStyle(.borderedProminent)
+                    .accentFill()
                     .disabled(note.eventStart == nil || isConfirming)
                 HStack(spacing: 4) {
                     Button { changing = note.id } label: { Text("Change").frame(maxWidth: .infinity, minHeight: 44) }
@@ -451,6 +453,7 @@ private struct MeetingEditor: View {
                 }
                 .keyboardShortcut(.defaultAction)
                 .buttonStyle(.borderedProminent)
+                .accentFill()
             }
             .controlSize(.large)
         }

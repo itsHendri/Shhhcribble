@@ -128,6 +128,7 @@ struct RecentlyDeletedView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Button { restore(item) } label: { Text("Restore").frame(minHeight: 44) }
                         .buttonStyle(.borderedProminent)
+                        .accentFill()
                         .controlSize(.large)
                     Button(role: .destructive) { confirmingDelete = item } label: { Text("Delete Now").frame(minHeight: 44) }
                         .controlSize(.large)

@@ -506,3 +506,10 @@ extension Color {
     /// (the floating recording pill).
     init(lookOnDark look: LookColor) { self.init(nsColor: NSColor(hex: look.dark)) }
 }
+
+extension View {
+    /// The blue behind white words on a filled or default button. The same
+    /// value in light and dark (Hendri's pick, 2026-11-24): the dark accent is
+    /// for blue words on dark backgrounds and is too light behind white text.
+    func accentFill() -> some View { tint(Color(look: Look.accentFill)) }
+}

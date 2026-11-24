@@ -14,7 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **One look with the iPhone app.** One blue everywhere (slightly deeper in
   light mode so it stays readable on grey), round checkboxes in the task
   column, and an overdue task's date on a soft red fill next to the word
-  "overdue". The recording pill's dot uses the same blue.
+  "overdue". The recording pill's dot uses the same blue. Filled buttons use
+  the light-mode blue in dark mode too, so their white words stay readable.
 - **Notes list rows.** Each row shows up to two lines of the note, then the
   time, where it came from (iPhone, Recorder, Typed, Imported, Call) and how
   long it was, under a heading per day: Today, Yesterday, Friday, 20 November.

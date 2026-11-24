@@ -325,7 +325,8 @@ Mac work from this: rows 1 and 2 (the list row, summary on top for notes and doc
 ## Picked: the look across Mac, iPhone and widget (2026-11-24)
 
 Hendri picked C, blue and plain system:
-- One accent everywhere: `#006AFA` in light, `#3D8BFF` in dark. Built as `#0064EB` in light: `#006AFA` measured 4.24:1 on the iPhone's grouped grey (`#F2F2F7`) and 4.09:1 on the Mac's sidebar grey, under the 4.5:1 rule; `#0064EB` is the nearest blue that passes on both. Values live in `Core/Sources/ShhhcribbleCore/Look/Look.swift`. The iPhone's `#408CFF` and the widget's violet go; the iPhone's empty AccentColor asset gets these values.
+- One accent everywhere: `#006AFA` in light, `#3D8BFF` in dark. Built as `#0064EB` in light: `#006AFA` measured 4.24:1 on the iPhone's grouped grey (`#F2F2F7`) and 4.09:1 on the Mac's sidebar grey, under the 4.5:1 rule; `#0064EB` is the nearest blue that passes on both. Values live in `Core/Sources/ShhhcribbleCore/Look/Look.swift`.
+- Filled buttons (white words on blue) use `#0064EB` in dark mode too (Hendri's pick on the iPhone canvas, 2026-11-24, "C. Light-mode blue"): white on `#3D8BFF` is only 3.3:1. Blue words on a dark grey control use `#5A9CFF`. In the core as `Look.accentFill` and `Look.accentOnGrey`; on the Mac, `.accentFill()` on every prominent and default button. The iPhone's `#408CFF` and the widget's violet go; the iPhone's empty AccentColor asset gets these values.
 - System backgrounds on all three, the widget included: the cream goes. The brand lives in the icon.
 - Round checkboxes everywhere (the Mac changes from square). System font, native sizes.
 - Overdue keeps its red fill and is always written as a word.

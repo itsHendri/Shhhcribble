@@ -102,6 +102,7 @@ struct SyncSettingsView: View {
                     Task { await sync.enable() }
                 }
                 .keyboardShortcut(.defaultAction)
+                .accentFill()
             }
         }
         .padding(24)

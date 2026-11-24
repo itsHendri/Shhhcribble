@@ -997,10 +997,12 @@ private struct StickyView: View {
                     if model.isActiveEmpty {
                         Button("Discard", role: .destructive) { closeActiveTab(discard: true) }
                             .buttonStyle(.borderedProminent)
+                            .accentFill()
                             .controlSize(.small)
                     } else {
                         Button("Unstick") { closeActiveTab(discard: false) }
                             .buttonStyle(.borderedProminent)
+                            .accentFill()
                             .controlSize(.small)
                     }
                 }
