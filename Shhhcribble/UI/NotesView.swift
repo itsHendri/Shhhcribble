@@ -314,8 +314,13 @@ private struct LibraryRow: View {
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            trailing
-                .frame(width: 26, height: 24, alignment: .trailing)
+            // A fixed slot that is always there, empty or not. `trailing` is
+            // empty when the row isn't hovered or pinned, and a frame on an
+            // empty view takes no space, so the text used to rewrap the moment
+            // the pin button appeared (found by Hendri, 2026-11-24).
+            Color.clear
+                .frame(width: 26, height: 24)
+                .overlay(alignment: .trailing) { trailing }
         }
         .padding(.vertical, 5)
     }
