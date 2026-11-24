@@ -493,13 +493,56 @@ public enum SummaryGuard {
     }
 
     /// Is the prose summary plausibly derived from the transcript?
+    ///
+    /// **Measured on content words, with endings folded (2026-11-24).** A
+    /// summary is written about the speaker ("The speaker mentioned setting up
+    /// voice notes…"), so its small words and its narrating verbs are never in
+    /// the transcript. Counting them failed a faithful summary of a 56-word
+    /// spoken note at 0.37 and Hendri saw "Couldn't make a summary". Counting
+    /// only what the summary is *about*, with "setting/set", "saving/save",
+    /// "scheduling/schedule" folded, the same summary scores 0.69, while an
+    /// invented one still scores near zero. The absolute word floor still
+    /// stops the one-word "HACKED" hole.
     public static func isPlausibleSummary(_ summary: String, from transcript: String) -> Bool {
         let sWords = words(normalized(summary))
         guard sWords.count >= minSummaryWords else { return false }
         guard sWords.count <= max(20, words(normalized(transcript)).count * maxSummaryExpansion) else { return false }
-        let tWords = Set(words(normalized(transcript)))
-        let fromInput = sWords.filter { tWords.contains($0) }.count
-        return Double(fromInput) / Double(sWords.count) >= minSummaryFromInput
+        let tStems = Set(words(normalized(transcript)).map(stem))
+        let content = sWords.filter { !summaryFunctionWords.contains($0) }.map(stem)
+        // A summary of nothing but small words says nothing; let the old
+        // whole-word ratio decide.
+        guard !content.isEmpty else { return false }
+        let fromInput = content.filter { tStems.contains($0) }.count
+        return Double(fromInput) / Double(content.count) >= minSummaryFromInput
+    }
+
+    /// Small words, and the verbs a summary uses to narrate, which never come
+    /// from the speaker.
+    private static let summaryFunctionWords: Set<String> = [
+        "a", "an", "the", "and", "or", "but", "of", "to", "in", "on", "at", "for", "with", "from",
+        "by", "as", "is", "are", "was", "were", "be", "been", "being", "it", "its", "this", "that",
+        "these", "those", "they", "them", "their", "he", "she", "his", "her", "him", "we", "our",
+        "you", "your", "i", "my", "me", "also", "about", "into", "within", "then", "there", "which",
+        "who", "what", "when", "while", "will", "would", "can", "could", "should", "may", "might",
+        "just", "so", "some", "any", "more", "other", "such", "than", "too", "very", "up", "out",
+        "over", "under", "again", "both", "each", "how", "has", "have", "had", "do", "does", "did",
+        "not", "no", "speaker", "speakers", "user", "mentioned", "mentions", "mention", "discussed",
+        "discusses", "discuss", "described", "describes", "describe", "said", "says", "talked",
+        "talks", "explained", "explains", "stated", "states", "noted", "shared", "shares",
+        "expressed", "expresses", "intends", "intend", "plans", "planned", "wants", "wanted",
+        "later", "use", "using", "used", "way", "going",
+    ]
+
+    /// A crude fold so a summary's "scheduling" meets the speaker's "schedule".
+    /// Applied to both sides, so it only has to be consistent, not correct.
+    private static func stem(_ word: String) -> String {
+        var w = word
+        for suffix in ["ing", "ed", "es", "s"] where w.hasSuffix(suffix) && w.count - suffix.count >= 3 {
+            w = String(w.dropLast(suffix.count))
+            break
+        }
+        if w.hasSuffix("e"), w.count > 3 { w = String(w.dropLast()) }
+        return w
     }
 
     /// Lowercased, punctuation-flattened, whitespace-collapsed — so a quote that
