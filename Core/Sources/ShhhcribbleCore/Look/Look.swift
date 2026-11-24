@@ -36,6 +36,15 @@ public enum Look {
     /// passes there and on the Mac's sidebar grey (2026-11-24).
     public static let accent = LookColor(light: 0x0064EB, dark: 0x3D8BFF)
 
+    /// The fill behind white words: a filled button, the record button.
+    /// The light value in both modes (Hendri's pick, 2026-11-24, "C. Light-mode
+    /// blue"): white on the dark accent #3D8BFF is only 3.3:1, on this 5.2:1.
+    public static let accentFill = LookColor(light: 0x0064EB, dark: 0x0064EB)
+
+    /// Blue words on a grey control (a bordered button, the iPhone's grey
+    /// pills). #3D8BFF reaches 4.2:1 on the dark grey #2C2C2E; this 5:1.
+    public static let accentOnGrey = LookColor(light: 0x0064EB, dark: 0x5A9CFF)
+
     /// An overdue task's due words sit on this fill. Never the only sign:
     /// the word "overdue" is always written.
     public static let overdueFill = LookColor(light: 0xFDE3DE, dark: 0x3B0A04)

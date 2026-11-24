@@ -276,6 +276,7 @@ private struct StyleEditor: View {
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)
+                .accentFill()
                 .disabled(trimmedName.isEmpty || trimmedPrompt.isEmpty)
             }
         }

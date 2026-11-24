@@ -241,6 +241,7 @@ private struct CallOfferView: View {
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
+                .accentFill()
                 .controlSize(.small)
                 .frame(width: 110)
             }

@@ -73,6 +73,10 @@ final class ShelfTextTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(Look.contrast(Look.accent.dark, 0x000000), 4.5)
         // White on the accent (the record button, a filled tick).
         XCTAssertGreaterThanOrEqual(Look.contrast(0xFFFFFF, Look.accent.light), 4.5)
+        // White words on a filled button, both modes; blue words on dark grey.
+        XCTAssertGreaterThanOrEqual(Look.contrast(0xFFFFFF, Look.accentFill.light), 4.5)
+        XCTAssertGreaterThanOrEqual(Look.contrast(0xFFFFFF, Look.accentFill.dark), 4.5)
+        XCTAssertGreaterThanOrEqual(Look.contrast(Look.accentOnGrey.dark, 0x2C2C2E), 4.5)
         // Overdue words on their fill.
         XCTAssertGreaterThanOrEqual(Look.contrast(Look.overdueText.light, Look.overdueFill.light), 4.5)
         XCTAssertGreaterThanOrEqual(Look.contrast(Look.overdueText.dark, Look.overdueFill.dark), 4.5)
