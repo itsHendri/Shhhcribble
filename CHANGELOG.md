@@ -10,6 +10,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **"Couldn't make a summary" on short spoken notes.** A faithful summary
+  ("The speaker mentioned setting up voice notes…") was thrown away by the
+  check against made-up summaries, because it counted words like "the
+  speaker mentioned" that a speaker never says. It now counts only the words
+  that carry meaning, so real summaries pass and invented ones still don't.
+
+### Changed
+- **One look with the iPhone app.** One blue everywhere (slightly deeper in
+  light mode so it stays readable on grey), round checkboxes in the task
+  column, and an overdue task's date on a soft red fill next to the word
+  "overdue". The recording pill's dot uses the same blue. Filled buttons use
+  the light-mode blue in dark mode too, so their white words stay readable.
+- **Notes list rows.** Each row shows up to two lines of the note, then the
+  time, where it came from (iPhone, Recorder, Typed, Imported, Call) and how
+  long it was, under a heading per day: Today, Yesterday, Friday, 20 November.
+- **Summary on top.** A transcribed file or call now opens on one page: the
+  summary and its to-dos first, then the transcript (it used to be two tabs).
+  A note with a summary, often made on the iPhone, shows it above the note,
+  and a longer note can be summarised on the Mac too.
+
 ### Added
 - **Tasks.** A task column is always open on the right of the window. Type a
   task, with a day or time in it if you like ("Call the bank Friday at three"),

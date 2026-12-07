@@ -157,7 +157,7 @@ struct TaskColumnView: View {
     private func row(_ task: Note) -> some View {
         HStack(alignment: .top, spacing: 2) {
             Button { store.toggleNoteDone(id: task.id) } label: {
-                Image(systemName: task.done ? "checkmark.square.fill" : "square")
+                Image(systemName: task.done ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 15))
                     .foregroundStyle(task.done ? .secondary : .primary)
                     .frame(width: 44, height: 44)
@@ -175,9 +175,21 @@ struct TaskColumnView: View {
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
                     if let meta = Self.dueWords(task) {
-                        Text(meta)
-                            .font(.system(size: DesignSystem.ChromeText.secondary))
-                            .foregroundStyle(.secondary)
+                        if meta.hasPrefix("overdue"), !task.done {
+                            // The shared overdue fill (the look pick, 2026-11-24).
+                            // The word "overdue" is what says it; the fill only
+                            // helps it stand out.
+                            Text(meta)
+                                .font(.system(size: DesignSystem.ChromeText.secondary, weight: .semibold))
+                                .foregroundStyle(Color(look: Look.overdueText))
+                                .padding(.horizontal, 4)
+                                .background(Color(look: Look.overdueFill),
+                                            in: RoundedRectangle(cornerRadius: DesignSystem.radiusBadge))
+                        } else {
+                            Text(meta)
+                                .font(.system(size: DesignSystem.ChromeText.secondary))
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -287,6 +299,7 @@ private struct TaskEditor: View {
                 Button("Done") { save(); onClose() }
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(.borderedProminent)
+                    .accentFill()
             }
             .controlSize(.large)
         }
@@ -359,6 +372,7 @@ private struct MeetingCard: View {
                     Text(isConfirming ? "Adding…" : "Add to Calendar").frame(maxWidth: .infinity, minHeight: 44)
                 }
                     .buttonStyle(.borderedProminent)
+                    .accentFill()
                     .disabled(note.eventStart == nil || isConfirming)
                 HStack(spacing: 4) {
                     Button { changing = note.id } label: { Text("Change").frame(maxWidth: .infinity, minHeight: 44) }
@@ -439,6 +453,7 @@ private struct MeetingEditor: View {
                 }
                 .keyboardShortcut(.defaultAction)
                 .buttonStyle(.borderedProminent)
+                .accentFill()
             }
             .controlSize(.large)
         }

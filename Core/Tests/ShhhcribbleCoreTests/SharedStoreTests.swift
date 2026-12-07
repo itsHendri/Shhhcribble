@@ -185,6 +185,20 @@ final class SharedStoreTests: XCTestCase {
         XCTAssertEqual(raw("SELECT done FROM notes;"), "0")
     }
 
+    func testTheReaderOrdersUndatedTasksLikeTheTaskList() {
+        let store = TranscriptStore(path: path)
+        let base = Date(timeIntervalSince1970: 1_800_000_000)
+        var older = Note(createdAt: base, modifiedAt: base, text: "Older")
+        older.isTask = true
+        var newer = Note(createdAt: base.addingTimeInterval(60), modifiedAt: base, text: "Newer")
+        newer.isTask = true
+        store.addNote(older)
+        store.addNote(newer)
+        let expected = TaskSections.sections(of: store.notes, now: base, calendar: .current).noDate.map(\.id)
+        XCTAssertEqual(LibraryReader(path: path).openTasks().map(\.id), expected)
+        XCTAssertEqual(expected, [newer.id, older.id])
+    }
+
     func testOpenTasksComeSoonestFirstThenUndated() {
         let store = TranscriptStore(path: path)
         let base = Date(timeIntervalSince1970: 1_800_000_000)

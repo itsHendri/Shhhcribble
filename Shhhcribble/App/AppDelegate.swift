@@ -48,6 +48,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var libraryBackup: LibraryBackup!
     private var librarySync: LibrarySync!
     private var recorderInbox: RecorderInbox!
+    /// The Mac has no push for sync yet, so it asks iCloud for changes itself:
+    /// every few minutes, on wake, and when the window opens.
+    private var syncFetchTimer: Timer?
+    private var syncWakeObserver: NSObjectProtocol?
     private var cancellables = Set<AnyCancellable>()
 
     /// Floating stickies for pinned notes (Notes module, 2026-07-23).
@@ -272,6 +276,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if UserDefaults.standard.bool(forKey: SyncPrefs.enabledKey) {
             Task { await librarySync.enable() }
         }
+        startSyncFetching()
+        // Silent pushes are how iCloud tells the sync engine there is
+        // something to fetch. Harmless in a build without the push
+        // entitlement: registration just fails.
+        NSApp.registerForRemoteNotifications()
 
         // The user must always have a valid, selectable active style. If the
         // stored id points at a deleted style (or the retired "off"), reset to
@@ -876,6 +885,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             transcriptionsWindowController?.window?.delegate = self
         }
         transcriptionsWindowController?.showWindow(nil)
+        // Opening the window is a good moment to bring in what changed elsewhere.
+        fetchSyncChanges()
         // Opening the window is where the due tasks are seen: the bell goes off.
         if reminderBellOn {
             reminderBellOn = false
@@ -1577,3 +1588,47 @@ extension AppDelegate {
         menuBarController.setReminderDue(reminderBellOn)
     }
 }
+
+// MARK: - Fetching sync changes
+
+extension AppDelegate {
+    /// How often a running Mac asks iCloud for changes. The first real
+    /// two-device run (2026-11-21) showed nothing came down after launch:
+    /// with no push on the Mac, the engine never fetched by itself.
+    static let syncFetchInterval: TimeInterval = 3 * 60
+
+    fileprivate func startSyncFetching() {
+        let timer = Timer(timeInterval: Self.syncFetchInterval, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.fetchSyncChanges() }
+        }
+        timer.tolerance = 30
+        RunLoop.main.add(timer, forMode: .common)
+        syncFetchTimer = timer
+        syncWakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.fetchSyncChanges() }
+        }
+    }
+
+    /// Does nothing unless sync is on and idle.
+    fileprivate func fetchSyncChanges() {
+        switch librarySync.status {
+        case .upToDate, .failed: Task { await librarySync.syncNow() }
+        default: break
+        }
+    }
+}
+
+// MARK: - Push registration
+
+extension AppDelegate {
+    func application(_ application: NSApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        Logger(subsystem: "com.shhhcribble.app", category: "sync").notice("Registered for iCloud change pushes.")
+    }
+
+    func application(_ application: NSApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        Logger(subsystem: "com.shhhcribble.app", category: "sync").notice("No iCloud change pushes in this build: \(error.localizedDescription, privacy: .public)")
+    }
+}
+

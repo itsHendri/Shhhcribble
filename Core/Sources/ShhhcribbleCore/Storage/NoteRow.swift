@@ -93,13 +93,26 @@ enum SQLiteColumn {
     }
 }
 
+/// The one JSON encoder for anything that is stored or synced: keys sorted,
+/// so the same value gives the same bytes on every platform. Found on the
+/// first two-device run (2026-11-21): the iPhone wrote action items back with
+/// their keys in another order, so the same transcript hashed differently on
+/// the two devices and would have bounced between them for ever.
+public enum CanonicalJSON {
+    public static func encode<T: Encodable>(_ value: T) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        return try encoder.encode(value)
+    }
+}
+
 /// Action items are stored as a JSON array in one TEXT column, on transcripts
 /// and on notes alike.
 enum ActionItemCoding {
     /// An empty list encodes to nil (SQL NULL), so "no summary yet" and
     /// "summary with no action items" stay distinguishable through `summary`.
     static func encode(_ items: [ActionItem]) -> String? {
-        guard !items.isEmpty, let data = try? JSONEncoder().encode(items) else { return nil }
+        guard !items.isEmpty, let data = try? CanonicalJSON.encode(items) else { return nil }
         return String(data: data, encoding: .utf8)
     }
 
@@ -119,7 +132,7 @@ enum ActionItemCoding {
 /// A note's tags: a JSON array of strings in one TEXT column. No tags is NULL.
 enum TagCoding {
     static func encode(_ tags: [String]) -> String? {
-        guard !tags.isEmpty, let data = try? JSONEncoder().encode(tags) else { return nil }
+        guard !tags.isEmpty, let data = try? CanonicalJSON.encode(tags) else { return nil }
         return String(data: data, encoding: .utf8)
     }
 

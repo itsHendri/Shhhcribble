@@ -112,14 +112,14 @@ struct NotesView: View {
                             .font(.sectionTitle)
                     }
                 }
-                // Then day groups, per the wireframe: fifty notes in one
-                // undifferentiated column is a list you scroll past rather than
-                // read.
-                ForEach(Timeline.grouped(groups.rest, by: \.date), id: \.group) { bucket in
+                // Then one group per day: "Today", "Yesterday", "Friday,
+                // 20 November", the same headings the iPhone shows (Hendri's
+                // pick C, 2026-11-24).
+                ForEach(ShelfText.days(groups.rest, by: \.date), id: \.start) { day in
                     Section {
-                        ForEach(bucket.items) { row($0) }
+                        ForEach(day.items) { row($0) }
                     } header: {
-                        Text(bucket.group.title).font(.sectionTitle)
+                        Text(day.title).font(.sectionTitle)
                     }
                 }
             }
@@ -279,50 +279,55 @@ struct NotesView: View {
 
 // MARK: - List row
 
-/// One row of the merged shelf — a single-line title with a fixed-width trailing
-/// slot that shows the date normally and copy on hover, so the title never
-/// reflows.
+/// One row of the merged shelf (Hendri's pick C, 2026-11-24, the same on the
+/// iPhone): up to two lines of the note, then "13:05 · iPhone · 0:08" in
+/// words, so where a note came from is read, not guessed from a glyph.
 ///
-/// A document is told apart by a **quiet leading glyph** and nothing else: the
-/// list's whole argument is that these are the same kind of thing to you, so a
-/// document row that shouted would undo it. The glyph is `source.icon`, the same
-/// one its reader shows.
+/// A document keeps its quiet leading glyph; its words say "Imported" or
+/// "Call". The trailing slot is fixed so hovering never reflows the text: it
+/// shows the pin when the item is on screen, and the pin button on hover.
+/// Copy is not here: you copy from inside the item, after reading it.
 private struct LibraryRow: View {
     let item: NoteOrDocument
     var hovered: Bool = false
     var onTogglePin: () -> Void = {}
 
-    private let trailingWidth: CGFloat = 72
-
     var body: some View {
-        HStack(alignment: .center, spacing: 10) {
-            HStack(spacing: 5) {
-                if case .document(let t) = item {
-                    Image(systemName: t.source.icon)
-                        .font(.system(size: DesignSystem.ChromeText.micro))
-                        .foregroundStyle(.tertiary)
+        HStack(alignment: .top, spacing: 6) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    if case .document(let t) = item {
+                        Image(systemName: t.source.icon)
+                            .font(.system(size: DesignSystem.ChromeText.micro))
+                            .foregroundStyle(.tertiary)
+                    }
+                    Text(item.rowText)
+                        .font(.system(size: DesignSystem.ChromeText.body))
+                        .lineLimit(2)
+                        .truncationMode(.tail)
+                        .multilineTextAlignment(.leading)
                 }
-                Text(item.title)
-                    .font(.system(size: 13, weight: .medium))
+                Text(ShelfText.meta(time: item.date.formatted(date: .omitted, time: .shortened),
+                                    source: item.sourceLabel, duration: item.length))
+                    .font(.system(size: DesignSystem.ChromeText.secondary))
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
-                    .truncationMode(.tail)
-                if item.isOnScreen {
-                    Image(systemName: "pin.fill")
-                        .font(.system(size: DesignSystem.ChromeText.micro))
-                        .foregroundStyle(.tertiary)
-                        .help("Pinned to your screen")
-                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            trailing
-                .frame(width: trailingWidth, height: 24, alignment: .trailing)
+            // A fixed slot that is always there, empty or not. `trailing` is
+            // empty when the row isn't hovered or pinned, and a frame on an
+            // empty view takes no space, so the text used to rewrap the moment
+            // the pin button appeared (found by Hendri, 2026-11-24).
+            Color.clear
+                .frame(width: 26, height: 24)
+                .overlay(alignment: .trailing) { trailing }
         }
         .padding(.vertical, 5)
     }
 
     /// Hover reveals **pin only**. Copy used to live here and was removed on
     /// 2026-08-30 (Hendri's call): you select an item before copying it, because
-    /// there is a lot of it — a one-click copy of something you haven't read is
+    /// there is a lot of it; a one-click copy of something you haven't read is
     /// an action you can't verify. Pin is the opposite: its whole result is
     /// visible the instant you click it.
     @ViewBuilder
@@ -331,18 +336,12 @@ private struct LibraryRow: View {
             RowHoverButton(item.isOnScreen ? "pin.slash" : "pin",
                            help: item.isOnScreen ? "Unpin from screen" : "Pin to screen",
                            action: onTogglePin)
-        } else {
-            VStack(alignment: .trailing, spacing: 1) {
-                Text(item.date.formatted(date: .abbreviated, time: .omitted))
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                if case .document(let t) = item, let d = t.durationSec, d > 0 {
-                    Text(Transcript.durationString(d))
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
-                }
-            }
+        } else if item.isOnScreen {
+            Image(systemName: "pin.fill")
+                .font(.system(size: DesignSystem.ChromeText.micro))
+                .foregroundStyle(.tertiary)
+                .help("Pinned to your screen")
+                .accessibilityLabel("Pinned to your screen")
         }
     }
 }
@@ -369,6 +368,8 @@ private struct NoteDetail: View {
     var onCopy: (String) -> Void
 
     @State private var attributed = NSAttributedString(string: "")
+    /// The summary block's own height, so its scroll area fits it.
+    @State private var summaryHeight: CGFloat = 0
     @State private var saveTask: Task<Void, Never>?
     @EnvironmentObject private var undo: UndoState
     /// An edit lives here that the store doesn't have yet. Guards store pushes
@@ -391,6 +392,7 @@ private struct NoteDetail: View {
         VStack(alignment: .leading, spacing: 0) {
             header
             Divider()
+            noteSummary
             RichTextEditor(
                 attributed: $attributed,
                 hasPendingEdit: $hasPendingEdit,
@@ -423,6 +425,56 @@ private struct NoteDetail: View {
         }
     }
 
+    /// The summary on top, as on the iPhone (Hendri's pick, 2026-11-24). Shown
+    /// when the note has one (often made on the phone), and offered for a note
+    /// long enough to be worth summarising; a short typed note gets nothing.
+    /// Capped in height so a long summary never pushes the editor off screen.
+    @ViewBuilder
+    private var noteSummary: some View {
+        let hasSummary = !(note.summary ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let wordCount = note.text.split(whereSeparator: { $0.isWhitespace }).count
+        if hasSummary || (!note.isTask && wordCount >= Self.summaryWordFloor && SummaryBlock.summarizerAvailable) {
+            ScrollView {
+                SummaryBlock(
+                    text: note.text,
+                    summary: note.summary,
+                    actionItems: note.actionItems,
+                    generatedAt: note.summaryGeneratedAt,
+                    // Linked like a document's items (the note's id as the
+                    // source), so the marker survives the task being reworded
+                    // and a second click can't make a duplicate.
+                    addedMarker: { item in
+                        store.noteForActionItem(transcriptID: note.id, item: item.text) != nil ? "In Tasks" : nil
+                    },
+                    onAdd: { item in
+                        store.promoteActionItem(transcriptID: note.id, item: item.text)
+                        toast.flash("Added to Tasks")
+                    },
+                    onResult: { result in
+                        saveNow()
+                        store.updateNoteSummary(id: note.id, summary: result.summary, actionItems: result.actionItems)
+                    },
+                    onCopy: onCopy,
+                    freshText: { saveNow(); return attributed.string }
+                )
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .background(GeometryReader { proxy in
+                    Color.clear.preference(key: SummaryHeightKey.self, value: proxy.size.height)
+                })
+            }
+            // As tall as the block, up to 240: a ScrollView alone would take
+            // the full 240 even for a two-line summary.
+            .frame(height: min(max(summaryHeight, 1), 240))
+            .onPreferenceChange(SummaryHeightKey.self) { summaryHeight = $0 }
+            Divider()
+        }
+    }
+
+    /// Below this many words a note is a line or two, and a summary of it
+    /// would only repeat it.
+    static let summaryWordFloor = 40
+
     private var header: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 4) {
@@ -430,7 +482,11 @@ private struct NoteDetail: View {
                     Image(systemName: "note.text")
                         .foregroundStyle(.secondary)
                     Text(NotesView.preview(attributed.string)).font(.headline).lineLimit(1)
-                    if note.sourceTranscriptID != nil { TagCapsule("From transcript") }
+                    if let source = note.sourceTranscriptID {
+                        // A to-do added from a note's summary links to that
+                        // note, not a transcript.
+                        TagCapsule(store.notes.contains { $0.id == source } ? "From a note" : "From transcript")
+                    }
                 }
                 Text(metaLine).font(.caption).foregroundStyle(.secondary)
             }
@@ -608,4 +664,10 @@ private struct NoteDetail: View {
               current.sourceTranscriptID == nil else { return }
         store.deleteNote(id: current.id)
     }
+}
+
+/// The summary block's measured height in the note reader.
+private struct SummaryHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }

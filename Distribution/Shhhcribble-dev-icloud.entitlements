@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<!--
+    For a development build that can sync, signed with Hendri's Apple
+    Development certificate (Distribution/build-sync-test.sh). The same keys as
+    Shhhcribble.entitlements, plus iCloud. Never used for a release: that is
+    Distribution/Shhhcribble-release.entitlements on the release-profile branch.
+-->
+<dict>
+    <key>com.apple.security.device.audio-input</key>
+    <true/>
+    <key>com.apple.security.automation.apple-events</key>
+    <true/>
+    <key>com.apple.security.personal-information.calendars</key>
+    <true/>
+    <key>com.apple.developer.icloud-container-identifiers</key>
+    <array>
+        <string>iCloud.com.shhhcribble.library</string>
+    </array>
+    <key>com.apple.developer.icloud-services</key>
+    <array>
+        <string>CloudKit</string>
+    </array>
+    <!-- Silent pushes. Apple's sync engine fetches only when iCloud says
+         something changed, and says so by push; without this the Mac never
+         received a change made on the phone (2026-11-21). -->
+    <key>com.apple.developer.aps-environment</key>
+    <string>development</string>
+</dict>
+</plist>

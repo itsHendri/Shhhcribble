@@ -2,9 +2,11 @@ import SwiftUI
 import ShhhcribbleCore
 import AppKit
 
-/// The reader for a **document** — an import or a call capture: a tabbed
-/// Transcript | Summary pane with a copy · delete action row. The summary is
-/// generated on-device, on demand.
+/// The reader for a **document**, an import or a call capture: the summary
+/// and its to-dos on top, then the transcript, with copy and delete in the
+/// header. The summary is made on-device, on demand. One scrolling page since
+/// 2026-11-24 (Hendri's pick, the same as a note on both apps); it used to be
+/// Transcript | Summary tabs.
 ///
 /// Lives on the Notes shelf, which is the one list of things you keep
 /// (2026-08-28). Summaries exist only here — a quick dictation is read in the
@@ -16,41 +18,39 @@ struct TranscriptDetail: View {
     /// the same confirmation in the same place.
     @ObservedObject var toast: ToastState
 
-    @State private var tab: Tab = .transcript
     @EnvironmentObject private var undo: UndoState
-    @State private var isSummarizing = false
-    /// Non-nil only while a long transcript is being summarized in sections.
-    @State private var summaryProgress: TranscriptSummarizer.Progress?
-    @State private var summaryError: String?
-    @State private var didPrewarm = false
-    /// Notes became their own module 2026-07-23 — a transcript is a record of
-    /// what was said, not a place to keep your own writing.
-    enum Tab: Hashable { case transcript, summary }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
             Divider()
-            Picker("View", selection: $tab) {
-                Text("Transcript").tag(Tab.transcript)
-                Text("Summary").tag(Tab.summary)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            // Neutral (adaptive gray) selected segment instead of the accent blue,
-            // which read too heavy against the quiet neutral list/rail highlights.
-            .tint(Color(nsColor: .secondaryLabelColor))
-            // Full width. Inside a leading-aligned stack a segmented picker
-            // takes its *ideal* width, so it sat stubby against a wide reader
-            // and read as a stray control rather than the pane's own switch.
-            .frame(maxWidth: .infinity)
-            .padding(12)
-            Divider()
-            Group {
-                switch tab {
-                case .transcript: transcriptBody
-                case .summary:    summaryBody
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    SummaryBlock(
+                        text: transcript.text,
+                        summary: transcript.summary,
+                        actionItems: transcript.actionItems,
+                        generatedAt: transcript.summaryGeneratedAt,
+                        addedMarker: { item in
+                            guard let note = store.noteForActionItem(transcriptID: transcript.id, item: item.text) else { return nil }
+                            return note.isTask ? "In Tasks" : "In Notes"
+                        },
+                        onAdd: { item in
+                            _ = store.promoteActionItem(transcriptID: transcript.id, item: item.text)
+                            toast.flash("Added to Tasks")
+                        },
+                        onResult: { result in
+                            store.updateSummary(id: transcript.id, summary: result.summary, actionItems: result.actionItems)
+                        },
+                        onCopy: { copy(text: $0) },
+                        explainsUnavailable: true
+                    )
+                    Text(transcript.text)
+                        .font(.body)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .padding(16)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
@@ -112,179 +112,6 @@ struct TranscriptDetail: View {
         return transcript.styleName
     }
 
-    private var transcriptBody: some View {
-        ScrollView {
-            Text(transcript.text)
-                .font(.body)
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(16)
-        }
-    }
-
-    @ViewBuilder
-    private var summaryBody: some View {
-        if case .unavailable(let reason) = TranscriptSummarizer.availability {
-            VStack(spacing: 12) {
-                Image(systemName: "sparkles")
-                    .font(.system(size: 32))
-                    .foregroundStyle(.secondary)
-                Text("On-device summaries unavailable")
-                    .font(.headline)
-                InlineWarning(message: reason)
-                    .frame(maxWidth: 360)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(24)
-        } else if isSummarizing {
-            VStack(spacing: 12) {
-                // A long call takes minutes, so the bar is determinate where we
-                // genuinely know the fraction and indeterminate where we don't —
-                // a fake bar during the combine step would be a lie about
-                // progress we can't actually measure.
-                switch summaryProgress {
-                case .section(let index, let total):
-                    ProgressView(value: Double(index), total: Double(total))
-                        .frame(maxWidth: 220)
-                    Text("Summarizing section \(index) of \(total)…")
-                        .font(.callout).foregroundStyle(.secondary)
-                        .monospacedDigit()
-                case .combining:
-                    ProgressView()
-                    Text("Combining sections…").font(.callout).foregroundStyle(.secondary)
-                case nil:
-                    ProgressView()
-                    Text("Summarizing…").font(.callout).foregroundStyle(.secondary)
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if let summary = transcript.summary {
-            summaryContent(summary)
-        } else {
-            summaryEmptyState
-        }
-    }
-
-    private func summaryContent(_ summary: String) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                if let error = summaryError {
-                    InlineWarning(message: error)
-                }
-                Text(summary)
-                    .font(.body)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                if !transcript.actionItems.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Action Items")
-                            .font(.subheadline).fontWeight(.semibold)
-                        ForEach(Array(transcript.actionItems.enumerated()), id: \.offset) { _, item in
-                            actionItemRow(item)
-                        }
-                    }
-                }
-
-                HStack(spacing: 12) {
-                    Button(action: generateSummary) {
-                        Label("Regenerate", systemImage: "arrow.clockwise")
-                    }
-                    Button(action: copySummary) {
-                        Label("Copy summary", systemImage: "square.on.square")
-                    }
-                    Spacer()
-                    if let at = transcript.summaryGeneratedAt {
-                        Text("Generated \(at.formatted(date: .abbreviated, time: .shortened))")
-                            .font(.caption).foregroundStyle(.tertiary)
-                    }
-                }
-                .padding(.top, 4)
-            }
-            .padding(16)
-        }
-    }
-
-    /// One action item, with a one-click send into the Notes module. Already
-    /// sent → a quiet "In Notes" marker instead of the button (the link holds
-    /// through later edits of the note — see `noteForActionItem`).
-    @ViewBuilder
-    private func actionItemRow(_ item: ActionItem) -> some View {
-        let existing = store.noteForActionItem(transcriptID: transcript.id, item: item.text)
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(alignment: .top, spacing: 8) {
-                if existing != nil {
-                    Image(systemName: "note.text")
-                        .foregroundStyle(Color.accentColor)
-                        .font(.system(size: 13))
-                } else {
-                    Button { store.promoteActionItem(transcriptID: transcript.id, item: item.text) } label: {
-                        Image(systemName: "plus.circle")
-                            .foregroundStyle(.secondary)
-                            .font(.system(size: 13))
-                    }
-                    .buttonStyle(.borderless)
-                    .help("Add to Tasks")
-                    .accessibilityLabel("Add action item to Tasks")
-                }
-                Text(item.text)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if let label = item.owner.label {
-                    TagCapsule(label)
-                }
-                if existing != nil {
-                    Text(existing?.isTask == true ? "In Tasks" : "In Notes")
-                        .font(.caption2).foregroundStyle(.tertiary)
-                }
-            }
-            // The sentence this came from. It's the same string SummaryGuard
-            // verified against the transcript, so showing it is what makes the
-            // item auditable rather than something the user has to take on
-            // trust — an item that couldn't cite the transcript never got here.
-            if !item.quote.isEmpty {
-                Text("“\(item.quote)”")
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
-                    .textSelection(.enabled)
-                    .padding(.leading, 21)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
-    }
-
-    private var summaryEmptyState: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "sparkles")
-                .font(.system(size: 32))
-                .foregroundStyle(.secondary)
-            Text("Summarize this transcript")
-                .font(.headline)
-            Text("Generate an on-device summary and action items. Nothing leaves your Mac.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 340)
-            if let error = summaryError {
-                InlineWarning(message: error).frame(maxWidth: 340)
-            }
-            Button(action: generateSummary) {
-                Label("Generate summary", systemImage: "sparkles")
-            }
-            .controlSize(.large)
-            .disabled(transcript.text.isEmpty)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(24)
-        .onAppear {
-            // Warm the model once per opened transcript, not on every tab toggle
-            // (each prewarm allocates a fresh LanguageModelSession).
-            guard !didPrewarm else { return }
-            didPrewarm = true
-            TranscriptSummarizer.prewarm()
-        }
-    }
-
     private var metaLine: String {
         var parts: [String] = [transcript.source.label]
         parts.append(transcript.createdAt.formatted(date: .abbreviated, time: .shortened))
@@ -294,48 +121,12 @@ struct TranscriptDetail: View {
 
     // MARK: - Actions
 
-    private func copy() {
+    private func copy() { copy(text: transcript.text) }
+
+    private func copy(text: String) {
         let pb = NSPasteboard.general
         pb.clearContents()
-        pb.setString(transcript.text, forType: .string)
+        pb.setString(text, forType: .string)
         toast.flash("Copied")
-    }
-
-
-    private func copySummary() {
-        guard let summary = transcript.summary else { return }
-        var out = summary
-        if !transcript.actionItems.isEmpty {
-            out += "\n\nAction Items:\n" + transcript.actionItems.map { item in
-                if let label = item.owner.label { return "• \(item.text) (\(label))" }
-                return "• \(item.text)"
-            }.joined(separator: "\n")
-        }
-        let pb = NSPasteboard.general
-        pb.clearContents()
-        pb.setString(out, forType: .string)
-        toast.flash("Copied")
-    }
-
-    private func generateSummary() {
-        let text = transcript.text
-        guard !text.isEmpty, !isSummarizing else { return }
-        let id = transcript.id
-        isSummarizing = true
-        summaryProgress = nil
-        summaryError = nil
-        Task {
-            defer { isSummarizing = false; summaryProgress = nil }
-            // The callback can arrive on any thread; @State must be written on
-            // the main actor.
-            let result = await TranscriptSummarizer.summarize(text) { progress in
-                Task { @MainActor in summaryProgress = progress }
-            }
-            if let result {
-                store.updateSummary(id: id, summary: result.summary, actionItems: result.actionItems)
-            } else {
-                summaryError = "Couldn’t generate a summary. Please try again."
-            }
-        }
     }
 }

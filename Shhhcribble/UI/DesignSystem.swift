@@ -479,3 +479,37 @@ private extension Font.Weight {
         }
     }
 }
+
+// MARK: - Shared colours from the core
+
+extension NSColor {
+    /// One of the colours the Mac, the iPhone and the widget share
+    /// (`ShhhcribbleCore.Look`), switching with the appearance.
+    convenience init(look: LookColor) {
+        self.init(name: nil) { appearance in
+            let dark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            return NSColor(hex: dark ? look.dark : look.light)
+        }
+    }
+
+    convenience init(hex: UInt32) {
+        let c = LookColor.components(hex)
+        self.init(srgbRed: c.red, green: c.green, blue: c.blue, alpha: 1)
+    }
+}
+
+extension Color {
+    /// A shared colour, light or dark following the appearance.
+    init(look: LookColor) { self.init(nsColor: NSColor(look: look)) }
+
+    /// Always the dark value, for a surface that is dark in both appearances
+    /// (the floating recording pill).
+    init(lookOnDark look: LookColor) { self.init(nsColor: NSColor(hex: look.dark)) }
+}
+
+extension View {
+    /// The blue behind white words on a filled or default button. The same
+    /// value in light and dark (Hendri's pick, 2026-11-24): the dark accent is
+    /// for blue words on dark backgrounds and is too light behind white text.
+    func accentFill() -> some View { tint(Color(look: Look.accentFill)) }
+}

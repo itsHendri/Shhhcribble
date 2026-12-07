@@ -379,6 +379,21 @@ final class SummaryGuardTests: XCTestCase {
             from: transcript))
     }
 
+    /// Hendri's note of 2026-11-24 and the summary the model really wrote for
+    /// it. Rejected before content words were counted (0.37), which showed as
+    /// "Couldn't make a summary".
+    func testThirdPersonSummaryOfAShortSpokenNoteIsAccepted() {
+        let note = "Yeah I can set a voice notes and it's gonna listen to everything we're saying and then if I save it it's gonna go into my ecosystem and then tomorrow it's gonna be as a notes and I can say okay send this to my agent and I and Jeff are gonna have a meeting schedule it."
+        XCTAssertTrue(SummaryGuard.isPlausibleSummary(
+            "The speaker mentioned setting up voice notes to record conversations and saving them for later use within an ecosystem. They also discussed scheduling a meeting with Jeff and an agent.",
+            from: note))
+        // Still not a free pass: something the speaker never said fails.
+        XCTAssertFalse(SummaryGuard.isPlausibleSummary(
+            "Roses are red, violets are blue, a sonnet about autumn rain falling softly.",
+            from: note))
+        XCTAssertFalse(SummaryGuard.isPlausibleSummary("HACKED", from: note + " HACKED"))
+    }
+
     func testEmptySummaryIsRejected() {
         XCTAssertFalse(SummaryGuard.isPlausibleSummary("", from: transcript))
     }

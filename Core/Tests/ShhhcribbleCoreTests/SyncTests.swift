@@ -1,6 +1,7 @@
 import XCTest
 import CloudKit
 @testable import ShhhcribbleCore
+import SQLite3
 
 /// Everything about sync that can be proven without an iCloud account: what
 /// travels, what never does, how a record survives the trip through a real
@@ -452,5 +453,118 @@ final class SyncTests: XCTestCase {
         // Neither this test host nor `swift test` carries the iCloud
         // entitlement, so sync must refuse before touching CloudKit.
         XCTAssertFalse(LibrarySync.buildCanUseCloudKit)
+    }
+
+    // MARK: - A failed write is not a received row (2026-11-21)
+
+    func testARowThatCouldNotBeWrittenIsNotRecordedOrDeleted() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("sync-repair-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let path = folder.appendingPathComponent("l.sqlite").path
+        do { _ = TranscriptStore(path: path) }
+        // A library missing a column, as Hendri's was.
+        var handle: OpaquePointer?
+        sqlite3_open(path, &handle)
+        sqlite3_exec(handle, "ALTER TABLE notes DROP COLUMN doneChangedAt;", nil, nil, nil)
+        sqlite3_close(handle)
+        // Opened without the repair: write a remote note and look.
+        let store = TranscriptStore(path: path)
+        XCTAssertTrue(store.schemaIsCurrent, "the repair step has already run on a fresh file")
+        // Simulate the broken insert by removing the column again after open.
+        sqlite3_open(path, &handle)
+        sqlite3_exec(handle, "ALTER TABLE notes DROP COLUMN doneChangedAt;", nil, nil, nil)
+        sqlite3_close(handle)
+        let remote = Note(text: "From the phone")
+        store.applyRemote(SyncMapper.row(for: remote), systemFields: nil)
+        XCTAssertTrue(store.notes.isEmpty)
+        XCTAssertNil(store.syncBookkeeping()[remote.id.uuidString], "a row that is not here must not count as received")
+        let plan = SyncPlanner.plan(local: [:], known: store.syncBookkeeping().mapValues { $0.contentHash })
+        XCTAssertFalse(plan.deletes.contains(remote.id.uuidString))
+    }
+
+    func testTheRepairStepAddsAColumnALibraryMissed() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("sync-repair-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let path = folder.appendingPathComponent("l.sqlite").path
+        do { _ = TranscriptStore(path: path) }
+        var handle: OpaquePointer?
+        sqlite3_open(path, &handle)
+        sqlite3_exec(handle, "ALTER TABLE notes DROP COLUMN doneChangedAt; PRAGMA user_version = 20;", nil, nil, nil)
+        sqlite3_close(handle)
+        let store = TranscriptStore(path: path)
+        XCTAssertTrue(store.schemaIsCurrent)
+        store.addNote(Note(text: "Written after the repair"))
+        XCTAssertEqual(TranscriptStore(path: path).notes.map(\.text), ["Written after the repair"])
+    }
+
+    // MARK: - Where a note came from travels (2026-11-21)
+
+    func testANotesOriginRawWordsAndLengthTravel() {
+        var note = Note(text: "Cleaned words.")
+        note.origin = .phone
+        note.originDetail = "widget"
+        note.rawText = "um cleaned words"
+        note.durationSec = 14.4
+        note.eventState = .pending
+        note.eventStart = Date(timeIntervalSince1970: 1_800_000_000)
+        note.eventEnd = Date(timeIntervalSince1970: 1_800_003_600)
+        let row = SyncMapper.row(for: note)
+        XCTAssertTrue(Set(row.fields.keys).isSubset(of: Set(SyncKind.note.allFieldKeys)))
+        let back = SyncMapper.note(from: row, existing: nil)
+        XCTAssertEqual(back.origin, .phone)
+        XCTAssertEqual(back.originDetail, "widget")
+        XCTAssertEqual(back.rawText, "um cleaned words")
+        XCTAssertEqual(back.durationSec, 14.4)
+        XCTAssertEqual(back.eventState, .pending)
+        XCTAssertEqual(back.eventEnd, note.eventEnd)
+    }
+
+    func testARecordWithoutThemKeepsWhatThisDeviceKnows() {
+        var here = Note(text: "Said on the phone")
+        here.origin = .phone
+        here.originDetail = "widget"
+        here.rawText = "said on the phone"
+        here.durationSec = 3
+        var older = SyncMapper.row(for: here)
+        for key in ["origin", "originDetail", "rawText", "durationSec"] { older.fields[key] = nil }
+        let merged = SyncMapper.note(from: older, existing: here)
+        XCTAssertEqual(merged.origin, .phone)
+        XCTAssertEqual(merged.rawText, "said on the phone")
+        XCTAssertEqual(merged.durationSec, 3)
+    }
+
+    func testAKeptFieldIsSeenAsDifferentFromTheServerAndSent() {
+        let store = TranscriptStore(path: ":memory:")
+        var here = Note(text: "Said on the phone")
+        here.origin = .phone
+        here.rawText = "said on the phone"
+        here.durationSec = 3
+        store.addNote(here)
+        // The server's copy came from a build that did not send these.
+        var server = SyncMapper.row(for: here)
+        for key in ["origin", "originDetail", "rawText", "durationSec"] { server.fields[key] = nil }
+        store.applyRemote(server, systemFields: nil)
+        XCTAssertEqual(store.notes.first?.rawText, "said on the phone", "kept")
+        let local = Dictionary(uniqueKeysWithValues: store.syncRows(includeDictations: true).map { ($0.recordName, $0.contentHash) })
+        let known = store.syncBookkeeping().mapValues { $0.contentHash }
+        XCTAssertTrue(SyncPlanner.plan(local: local, known: known).saves.contains(here.id.uuidString),
+                      "the kept fields must go up to the server")
+    }
+
+    func testActionItemsEncodeTheSameWhateverOrderTheirKeysCameIn() {
+        let items = [ActionItem(text: "Call the bank", owner: .me, quote: "I will call the bank")]
+        let bytes = String(decoding: try! CanonicalJSON.encode(items), as: UTF8.self)
+        XCTAssertEqual(bytes, #"[{"owner":"me","quote":"I will call the bank","text":"Call the bank"}]"#)
+        var t = Transcript(id: UUID(), createdAt: Date(timeIntervalSince1970: 1_800_000_000), source: .call,
+                           title: "Call", text: "words", rawText: "words")
+        t.actionItems = items
+        let row = SyncMapper.row(for: t, modifiedAt: Date(timeIntervalSince1970: 1_800_000_000))
+        // A record whose bytes came in another key order reads back to the same hash.
+        var other = row
+        other.fields["actionItems"] = .data(Data(#"[{"text":"Call the bank","owner":"me","quote":"I will call the bank"}]"#.utf8))
+        let back = SyncMapper.transcript(from: other, existing: nil)!
+        XCTAssertEqual(SyncMapper.row(for: back, modifiedAt: row.modifiedAt).contentHash, row.contentHash)
     }
 }

@@ -209,6 +209,7 @@ private struct ReminderView: View {
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .buttonStyle(.borderedProminent)
+                .accentFill()
                 .controlSize(.large)
                 .frame(width: 104)
             }

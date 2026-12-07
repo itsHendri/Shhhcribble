@@ -91,10 +91,11 @@ public final class LibraryReader: @unchecked Sendable {
     // MARK: - Reads
 
     /// Tasks that are not done, the ones due soonest first, then the ones
-    /// with no date in the order they were made.
+    /// with no date newest first: the same order as `TaskSections`, so the
+    /// widget and the app's task list agree. Ties break on id, as there.
     public func openTasks(limit: Int = 20) -> [Note] {
         notes(where: "isTask = 1 AND done = 0 AND deletedAt IS NULL",
-              orderBy: "dueAt IS NULL, dueAt ASC, createdAt ASC", limit: limit)
+              orderBy: "dueAt IS NULL, dueAt ASC, CASE WHEN dueAt IS NULL THEN -createdAt ELSE 0 END ASC, id ASC", limit: limit)
     }
 
     /// How many tasks are not done.
@@ -226,5 +227,5 @@ public final class LibraryReader: @unchecked Sendable {
 /// `latestSchemaVersion` is the same value; it is defined from this one so the
 /// two cannot drift.
 public enum LibrarySchema {
-    public static let version: Int32 = 20
+    public static let version: Int32 = 21
 }

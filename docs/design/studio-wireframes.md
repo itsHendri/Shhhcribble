@@ -293,6 +293,54 @@ From Hendri's comment on F4: "have recently deleted as its own page. This way, i
 
 Built on 2026-11-20: the bin, the Undo line, the task column, the meeting card and the banner. Not seen running.
 
+## Picked: one way of doing things on Mac and iPhone (2026-11-24)
+
+Hendri asked to line up the Mac's and the iPhone's UX and UI, with several layouts per feature. On the Design canvas, page `? Review`: six rows, three options each, every board showing the Mac and the iPhone side by side, drawn from the Mac as built and the iPhone's own screenshots (`ios-screens/` in the sessions' shared notes). Ideas from Mobbin: Messages' Recently Deleted (days left per row, Recover All), Notion Mail's bottom undo line, LinkedIn's top undo banner, Slack's Later list (Complete and snooze buttons), Google Calendar's event suggestion (Yes / No / Maybe), 5 Minute Journal's Voice / Transcribed switch.
+
+1. The note list row (A phone as today with copy, B title and preview by day, C full first lines with where it came from; suggested C).
+2. A note's detail and its summary (A summary on top as the phone, B Note / Summary tabs as a call on the Mac, C a small summary strip; suggested B).
+3. Tasks (A as built, B Done / Snooze buttons per task, C Now / Later / Done filters; suggested A with the phone's wording).
+4. Recently Deleted: place and words (A rail on Mac, row on phone, B row above Notes on both, C in Settings; suggested A with Restore / Empty everywhere; the phone says Recover / Delete All Now today).
+5. Undo after deleting (A bottom line, B top banner, C the row stays greyed with Undo; suggested A).
+6. A spoken meeting waiting for a yes, for the phone (A the Mac's card, B one row with Yes / No, C a sheet that asks at once; suggested A).
+
+Hendri's picks, 2026-11-24 (answered in the session, not on the canvas):
+
+1. List row: C. Up to two lines of the note, then time · source (iPhone, Recorder, Typed) · length, in words. Grouped by day. No copy button on the row; copy is inside the note. Both apps.
+2. Note detail: A. Summary on top: title, date and length, tags, then Summary and To do (each with the words it came from and Add task), then the note. Both apps. And the same for calls and transcribed files on the Mac: the Transcript | Summary tabs go, one layout for everything on the shelf.
+3. Tasks: A, as built. Mac column on the right, iPhone Tasks tab, Overdue / Today / Upcoming / No date / Done folded, round checkbox.
+4. Recently Deleted: A, rail on the Mac, row on the phone. Words on both: Restore, Delete Now, Empty Recently Deleted (the phone changes from Recover / Delete All Now).
+5. Undo: A, the dark line at the bottom for 6 seconds, both apps. As built on the Mac.
+6. Spoken meeting: A, the Mac's card, carried to the top of the phone's Tasks tab.
+
+The iPhone built its side on 2026-11-24 (ShhhcribbleiOS, branch revival, 80c9b25). Words the Mac must match:
+- Source in a row: iPhone, Recorder, Typed, Summary (a promoted action item). A row reads "13:05 · iPhone · 0:08"; no length under 1 s.
+- Day headings: Today, Yesterday, then "Friday, 20 November", with the year when it isn't this year.
+- Undo: "Moved to Recently Deleted"; several: "N notes moved to Recently Deleted"; after Undo: "Note restored".
+- Bin: Restore, Restore All, Delete Now, Empty Recently Deleted; the confirm reads "Empty Recently Deleted?" with "Delete N Notes". The Mac has no Restore All yet.
+- Meeting card kicker: "Meeting to confirm · from the iPhone, 12:55", not upper-cased.
+
+Mac work from this: rows 1 and 2 (the list row, summary on top for notes and documents). Rows 3 to 6 already match on the Mac. iPhone work: rows 1, 2, 4 (words), 5, 6. Not built yet.
+
+## Picked: the look across Mac, iPhone and widget (2026-11-24)
+
+Hendri picked C, blue and plain system:
+- One accent everywhere: `#006AFA` in light, `#3D8BFF` in dark. Built as `#0064EB` in light: `#006AFA` measured 4.24:1 on the iPhone's grouped grey (`#F2F2F7`) and 4.09:1 on the Mac's sidebar grey, under the 4.5:1 rule; `#0064EB` is the nearest blue that passes on both. Values live in `Core/Sources/ShhhcribbleCore/Look/Look.swift`.
+- Filled buttons (white words on blue) use `#0064EB` in dark mode too (Hendri's pick on the iPhone canvas, 2026-11-24, "C. Light-mode blue"): white on `#3D8BFF` is only 3.3:1. Blue words on a grey control use `#005EDD` in light (4.93:1 on the iPhone's `#EDEDEF`) and `#5A9CFF` in dark. In the core as `Look.accentFill` and `Look.accentOnGrey`; on the Mac, `.accentFill()` on every prominent and default button. The iPhone's `#408CFF` and the widget's violet go; the iPhone's empty AccentColor asset gets these values.
+- System backgrounds on all three, the widget included: the cream goes. The brand lives in the icon.
+- Round checkboxes everywhere (the Mac changes from square). System font, native sizes.
+- Overdue keeps its red fill and is always written as a word.
+
+Not built yet. The structure below (a shared `Look` file in Core) stands.
+
+### The round as drawn
+
+Found before drawing: four accents in use (Mac `#006AFA`, iPhone `#408CFF` hard-coded with an empty AccentColor asset, the widget's violet `#5548E0` / `#A99DFF`, and `brand.md`'s unused `#6b46c1`); the widget alone has a cream background (`#FBF3EA`); Mac tasks have square checkboxes, iPhone and widget round ones; only the Mac has named tokens (`DesignSystem.swift`).
+
+Proposed structure, whichever look wins: a small shared `Look` file in the Core package (brand colours with light and dark values, radii, status colours), read by the Mac, the iPhone and the widget. Type stays native (shared role names, each platform's own sizes). Round checkboxes everywhere. No Figma library or separate design-system package.
+
+On the Design canvas, page `? Review`: six directions, each showing Mac notes, iPhone notes and the widgets, light and dark. A violet accent with system backgrounds, cream only on the widget; B cream everywhere; C the Mac's blue, plain system; D violet surfaces like the icon, SF Rounded titles; E ink, violet only for recording; F cream paper for the words, system chrome. Suggested A; Hendri picked C.
+
 ## Implementation phasing
 
 ### The 2026-07-25 redesign — all six phases DONE, then partly superseded

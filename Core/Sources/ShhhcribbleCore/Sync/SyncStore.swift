@@ -163,10 +163,50 @@ extension TranscriptStore {
                 addStyle(style)
             }
         }
-        let hash = row.contentHash
+        // Only a row that is really here counts as received. If the write
+        // failed (found 2026-11-21: a library missing a column refused every
+        // insert), recording it would make the next pass read it as deleted
+        // here and delete it on every device. Leave it unrecorded instead: it
+        // is neither sent nor deleted, and arrives again after a fix.
+        guard isHereLocally(row) else {
+            log.error("A row from another device could not be written; it is left out of the bookkeeping.")
+            return
+        }
+        // The server has `row`. What is here can differ from it: a device
+        // keeps facts the record did not carry (see `SyncMapper.note`). Record
+        // the server's hash as the server's, and the row as it is here as the
+        // local one, so a difference is seen and sent up rather than hidden.
+        // Found 2026-11-21: notes whose origin was restored on the phone
+        // were recorded as matching the server and never sent.
+        let here = rowAsHere(row)
         setSyncBookkeeping(row.recordName, SyncBookkeeping(kind: row.kind, systemFields: systemFields,
-                                                            contentHash: hash, localHash: hash,
+                                                            contentHash: row.contentHash,
+                                                            localHash: here?.editHash ?? row.editHash,
                                                             modifiedAt: row.modifiedAt))
+    }
+
+    /// This device's copy of the row, built straight from the library (not
+    /// through `syncRows`, which stamps bookkeeping and walks every row).
+    private func rowAsHere(_ row: SyncRow) -> SyncRow? {
+        switch row.kind {
+        case .note:
+            return (notes + trashedNotes).first { $0.id == row.id }.map(SyncMapper.row(for:))
+        case .transcript:
+            return (transcripts + trashedTranscripts).first { $0.id == row.id }.map { SyncMapper.row(for: $0, modifiedAt: row.modifiedAt) }
+        case .dictionaryEntry:
+            return dictionaryEntries.first { $0.id == row.id }.map { SyncMapper.row(for: $0, modifiedAt: row.modifiedAt) }
+        case .style:
+            return styles.first { $0.id == row.id }.flatMap { SyncMapper.row(for: $0, modifiedAt: row.modifiedAt) }
+        }
+    }
+
+    private func isHereLocally(_ row: SyncRow) -> Bool {
+        switch row.kind {
+        case .note: return (notes + trashedNotes).contains { $0.id == row.id }
+        case .transcript: return (transcripts + trashedTranscripts).contains { $0.id == row.id }
+        case .dictionaryEntry: return dictionaryEntries.contains { $0.id == row.id }
+        case .style: return styles.contains { $0.id == row.id }
+        }
     }
 
     /// A note from another device, which may be going into the bin, coming

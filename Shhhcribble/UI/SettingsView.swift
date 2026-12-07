@@ -523,6 +523,7 @@ private struct DictionaryEntryEditor: View {
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)
+                .accentFill()
                 .disabled(trimmedPhrase.isEmpty || trimmedReplacement.isEmpty)
             }
         }
@@ -567,6 +568,7 @@ private struct DictionaryBulkImportView: View {
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)
+                .accentFill()
                 .disabled(parsed.isEmpty)
             }
         }
