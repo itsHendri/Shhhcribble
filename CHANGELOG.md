@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - **Done stays short.** A task that has been done for 30 days is deleted;
   until then you can un-tick it. Open tasks are never cleared.
+- **Deleting a task is final once Undo is gone.** Recently Deleted is for
+  notes, dictations and transcribed files and calls; tasks no longer appear
+  there.
 
 ## [1.16.0] - 2026-12-07
 
