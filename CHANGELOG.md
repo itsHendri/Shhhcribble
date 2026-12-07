@@ -10,6 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Done stays short.** A task that has been done for 30 days moves to
+  Recently Deleted, where it waits another 30 days before it goes. Open tasks
+  are never cleared.
+
 ## [1.16.0] - 2026-12-07
 
 ### Added

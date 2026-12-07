@@ -185,6 +185,7 @@ Hendri's ruling in the iPhone session: deleting a note gets Undo plus a Recently
 - **`emptyTrash` deletes only the ids in `trashedNotes`**, the list the user confirmed, never a row another process binned a moment ago.
 - **Known, accepted:** a binned note does not count as "already added" for `promoteActionItem` (adding the item again makes a new note); and on the Mac, binned rows that arrive through an import are invisible until they expire, while the import toast and Backup page count them.
 - **Sync reads the bin too** (sync branch): `syncRows` covers `notes` and `trashedNotes`, so a binned note is a row, never an inferred delete. The two bin columns travel and are judged by `trashChangedAt`. A remote row can move a note into or out of the bin (`applyRemoteNote`).
+- **Old done tasks go to the bin (2026-12-07, Hendri via the iPhone session).** `retireDoneTasks` bins a task done for over 30 days (`doneChangedAt`, else `completedAt`; neither means it is left alone), and `purgeTrash` calls it first, so every device's existing call covers it. A bin move, never a delete: it syncs like any other and the task still waits the bin's 30 days. Open tasks and notes are never touched.
 - Pinned by `RecentlyDeletedTests` (17 tests). An adversarial review the same day found an import ordering gap and four smaller ones; all fixed.
 
 ### AudioRecorder: fresh AVAudioEngine per recording, no voice processing
