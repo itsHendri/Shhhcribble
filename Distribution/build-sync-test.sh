@@ -15,7 +15,7 @@ xcodebuild -scheme Shhhcribble -configuration Debug -destination 'platform=macOS
   -derivedDataPath "/tmp/shhhcribble-sync-test" \
   -allowProvisioningUpdates -allowProvisioningDeviceRegistration \
   DEVELOPMENT_TEAM=L9T3PX7HVH CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY="Apple Development" \
-  CODE_SIGN_ENTITLEMENTS=Distribution/Shhhcribble-dev-icloud.entitlements \
+  CODE_SIGN_ENTITLEMENTS="$PWD/Distribution/Shhhcribble-dev-icloud.entitlements" \
   build
 mkdir -p "$OUT"
 rm -rf "$OUT/Shhhcribble.app"
