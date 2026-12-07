@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that carry meaning, so real summaries pass and invented ones still don't.
 
 ### Changed
+- The shared package is now two products: `ShhhcribbleLibrary` (the library, light
+  enough for the iPhone widget) and `ShhhcribbleCore` (the text pipeline, which
+  brings the library along). Nothing changes for either app.
 - **One look with the iPhone app.** One blue everywhere (slightly deeper in
   light mode so it stays readable on grey), round checkboxes in the task
   column, and an overdue task's date on a soft red fill next to the word
