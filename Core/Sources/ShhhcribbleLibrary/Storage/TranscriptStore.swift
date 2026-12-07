@@ -1486,28 +1486,29 @@ public final class TranscriptStore: ObservableObject {
         trashedTranscripts.removeAll { goneTranscripts.contains($0.id) }
     }
 
-    /// How long a ticked task stays in Done before it moves to Recently Deleted.
+    /// How long a ticked task stays in Done before it is deleted.
     public nonisolated static let doneTaskRetentionDays = 30
 
-    /// Move tasks that have been done for longer than `days` to Recently
-    /// Deleted, so Done does not grow into a thousand items (Hendri,
-    /// 2026-12-07). From the bin they go for good after the bin's own 30 days,
-    /// so nothing disappears without passing through it. Open tasks and
-    /// plain notes are never touched.
+    /// Delete for good tasks that have been done for longer than `days`, so
+    /// Done does not grow into a thousand items. **Done is a task's safety
+    /// net, the way Recently Deleted is a note's** (Hendri, 2026-12-07): a
+    /// ticked task can be un-ticked for 30 days, then it goes. It does not
+    /// pass through the bin. Open tasks and plain notes are never touched.
     ///
     /// "Done since" is the tick's own time (`doneChangedAt`), falling back to
     /// `completedAt`; a done task with neither is left alone rather than
-    /// guessed at. It is a bin move like any other, so it syncs as one, and
-    /// two devices doing it for the same task agree.
-    /// Returns how many were moved.
+    /// guessed at. A real delete, so sync sends it as one (a large batch is
+    /// held for a yes, like any other).
+    /// Returns how many were deleted.
     @discardableResult
     public func retireDoneTasks(olderThan days: Int = TranscriptStore.doneTaskRetentionDays, now: Date = Date()) -> Int {
+        reloadIfChangedElsewhere()
         let cutoff = now.addingTimeInterval(-Double(days) * 86_400)
         let old = notes.filter { note in
             guard note.isTask, note.done, let since = note.doneChangedAt ?? note.completedAt else { return false }
             return since < cutoff
         }
-        for note in old { trashNote(id: note.id, now: now) }
+        for note in old { deleteNote(id: note.id) }
         return old.count
     }
 
@@ -1517,7 +1518,7 @@ public final class TranscriptStore: ObservableObject {
     /// Returns how many were deleted.
     ///
     /// Runs `retireDoneTasks` first, so the one call every device already
-    /// makes also keeps the Done list short.
+    /// makes also clears tasks done for over 30 days.
     @discardableResult
     public func purgeTrash(olderThan days: Int = TranscriptStore.trashRetentionDays, now: Date = Date()) -> Int {
         retireDoneTasks(now: now)
