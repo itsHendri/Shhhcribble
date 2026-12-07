@@ -1486,12 +1486,41 @@ public final class TranscriptStore: ObservableObject {
         trashedTranscripts.removeAll { goneTranscripts.contains($0.id) }
     }
 
+    /// How long a ticked task stays in Done before it moves to Recently Deleted.
+    public nonisolated static let doneTaskRetentionDays = 30
+
+    /// Move tasks that have been done for longer than `days` to Recently
+    /// Deleted, so Done does not grow into a thousand items (Hendri,
+    /// 2026-12-07). From the bin they go for good after the bin's own 30 days,
+    /// so nothing disappears without passing through it. Open tasks and
+    /// plain notes are never touched.
+    ///
+    /// "Done since" is the tick's own time (`doneChangedAt`), falling back to
+    /// `completedAt`; a done task with neither is left alone rather than
+    /// guessed at. It is a bin move like any other, so it syncs as one, and
+    /// two devices doing it for the same task agree.
+    /// Returns how many were moved.
+    @discardableResult
+    public func retireDoneTasks(olderThan days: Int = TranscriptStore.doneTaskRetentionDays, now: Date = Date()) -> Int {
+        let cutoff = now.addingTimeInterval(-Double(days) * 86_400)
+        let old = notes.filter { note in
+            guard note.isTask, note.done, let since = note.doneChangedAt ?? note.completedAt else { return false }
+            return since < cutoff
+        }
+        for note in old { trashNote(id: note.id, now: now) }
+        return old.count
+    }
+
     /// Delete for good what has been in the bin longer than `days`. Every
     /// device does this when it opens the library; the first one to get
     /// there does it for all of them once sync carries the delete.
     /// Returns how many were deleted.
+    ///
+    /// Runs `retireDoneTasks` first, so the one call every device already
+    /// makes also keeps the Done list short.
     @discardableResult
     public func purgeTrash(olderThan days: Int = TranscriptStore.trashRetentionDays, now: Date = Date()) -> Int {
+        retireDoneTasks(now: now)
         let cutoff = now.addingTimeInterval(-Double(days) * 86_400)
         let expiredNotes = trashedNotes.filter { ($0.deletedAt ?? now) < cutoff }
         let expiredTranscripts = trashedTranscripts.filter { ($0.deletedAt ?? now) < cutoff }

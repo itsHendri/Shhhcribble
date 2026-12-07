@@ -298,4 +298,53 @@ final class RecentlyDeletedTests: XCTestCase {
         store.trashNote(id: b.id, now: base)
         XCTAssertEqual(store.trashedNotes.map(\.text), ["A", "B"])
     }
+
+    // MARK: Old done tasks (2026-12-07)
+
+    /// A task done for more than 30 days moves to the bin; one done more
+    /// recently, an open task and a plain note stay where they are.
+    func testOldDoneTasksMoveToTheBin() {
+        let store = TranscriptStore(path: ":memory:")
+        let old = store.addTask(text: "Old done")
+        let recent = store.addTask(text: "Recent done")
+        let open = store.addTask(text: "Still open")
+        store.addNote(Note(text: "A plain note"))
+        store.toggleNoteDone(id: old.id, now: base)
+        store.toggleNoteDone(id: recent.id, now: base.addingTimeInterval(20 * day))
+
+        let moved = store.retireDoneTasks(now: base.addingTimeInterval(31 * day))
+
+        XCTAssertEqual(moved, 1)
+        XCTAssertEqual(store.trashedNotes.map(\.text), ["Old done"])
+        XCTAssertEqual(Set(store.notes.map(\.text)), ["Recent done", "Still open", "A plain note"])
+        XCTAssertEqual(store.trashedNotes.first?.deletedAt, base.addingTimeInterval(31 * day))
+        _ = open
+    }
+
+    /// The call every device already makes does it, and the task then waits
+    /// the bin's own 30 days rather than being deleted at once.
+    func testPurgeTrashRetiresThenWaits() {
+        let store = TranscriptStore(path: ":memory:")
+        let task = store.addTask(text: "Done long ago")
+        store.toggleNoteDone(id: task.id, now: base)
+
+        store.purgeTrash(now: base.addingTimeInterval(40 * day))
+        XCTAssertEqual(store.trashedNotes.map(\.id), [task.id])
+
+        store.purgeTrash(now: base.addingTimeInterval(71 * day))
+        XCTAssertTrue(store.trashedNotes.isEmpty)
+        XCTAssertTrue(store.notes.isEmpty)
+    }
+
+    /// Un-ticking and ticking again starts the 30 days over.
+    func testRetickingRestartsTheClock() {
+        let store = TranscriptStore(path: ":memory:")
+        let task = store.addTask(text: "Ticked twice")
+        store.toggleNoteDone(id: task.id, now: base)
+        store.toggleNoteDone(id: task.id, now: base.addingTimeInterval(25 * day))
+        store.toggleNoteDone(id: task.id, now: base.addingTimeInterval(26 * day))
+
+        XCTAssertEqual(store.retireDoneTasks(now: base.addingTimeInterval(40 * day)), 0)
+        XCTAssertEqual(store.retireDoneTasks(now: base.addingTimeInterval(57 * day)), 1)
+    }
 }
