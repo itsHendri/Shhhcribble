@@ -4,7 +4,66 @@
 
 ---
 
-## Running order (2026-09-06) — LIVE pointer, supersedes everything below
+## Running order (2026-11-19) — LIVE pointer, supersedes everything below
+
+> Set with Hendri on 2026-11-19, the day the three Shhhcribble projects were
+> fitted together. The shared picture is
+> [`brands/shhhcribble/docs/ECOSYSTEM.md`](../../../docs/ECOSYSTEM.md) (in the
+> studio repo, outside this one). If this file disagrees with it, that page
+> wins. The full plan for this order, with the shared-core interface and the
+> sync rules, is `~/.claude/plans/system-reminder-linked-sessions-now-compressed-parasol.md`.
+
+The Mac app becomes the first receiver for the pocket recorder, gets tasks and
+reminders back, and shares one library with the iPhone app through the user's
+own iCloud. Each step is its own branch and ships by itself.
+
+| # | Step | Hardware smoke test | Waits on Hendri for |
+|---|---|---|---|
+| 1 | **In-app backup to a chosen folder, plus export and import of the whole library** (was candidate C16) | no | choosing the folder, a look at the page |
+| 2 | **Small stale sweep**: dead version numbers in the project file, CI pinned, progress notes moved out of `CLAUDE.md` | no | nothing |
+| 3 | **FluidAudio 0.13.6 to 0.18.x** (was C14), with a before and after transcript comparison | **yes** | the AirPods and Spotify test |
+| 4 | **Tasks and reminders back** (cut 2026-07-23, code at `21df6da`), lean: title, optional due day and time, done, snooze. In-app banner plus a macOS notification. Design round first | no | the design pick |
+| 5 | **Shared core package** at `Core/` (`ShhhcribbleCore`): store, models, the 14 migrations, the text pipeline. The iPhone app adopts it by relative path | no | nothing |
+| 6a | **Release pipeline**: embedded provisioning profile and iCloud entitlements in `create-dmg.sh`, released alone with no visible change | **yes**, on the signed build | Developer portal clicks |
+| 6b | **Sync** with CKSyncEngine over the existing SQLite store, opt-in, off by default | no | CloudKit console click, a two-device try |
+| 7 | **Recorder receiver**: mailbox fetch, the recording id as the note id, "Reminder" and "To-do" straight to tasks, "Meeting" as a pending meeting confirmed in the app and then written to the system calendar, recorder audio kept 30 days | no | the mailbox contract, Worker address and token |
+
+Then, unchanged from the 2026-09-06 order below: **both-sides call capture
+(C2 + C3)** and **voice-edit existing text (C8)**. Pick-up items whenever a step
+is waiting on Hendri: **C9** (revert to raw, a day) and **C4** (public privacy
+audit, which matters more once sync and a mailbox exist).
+
+Rulings from 2026-11-19 that shape the steps:
+
+- **Recorder speech is routed, not dumped in Notes.** Only plain speech lands as
+  an editable note. A spoken reminder never has to be moved by hand.
+- **A meeting waits for a yes inside the app**, as a pending meeting, not on a
+  passing banner. Nothing reaches the calendar and nobody is invited before that.
+- **Backup is a plain verified copy** with one warning line about cloud folders.
+  No password: a forgotten one on a wiped Mac is the failure backup exists for.
+- **Plain text is the shared truth across devices.** A note's rich text is an
+  AppKit archive the iPhone cannot read, so it is Mac-only styling that is
+  dropped when the text was edited elsewhere.
+- **Steps 4, 5 and 6b all edit `TranscriptStore.swift`** and so run one after
+  another. Everything else can overlap.
+
+**What changed against the order below:** backup and sync were one item (#1,
+"Phase B"); they are now steps 1 and 6, with tasks, the shared core and the
+receiver around them. Sync is **CKSyncEngine over SQLite, not SwiftData**: a
+SwiftData rewrite would redo storage and 14 migrations for no gain. Both-sides
+call capture and voice-edit keep their order but move behind the ecosystem work.
+
+---
+
+## Running order (2026-09-06) — superseded 2026-11-19, kept as history
+
+> **Corrections, 2026-11-19** (the text below is left as written):
+> - *"There is still no … backup"* is out of date. A local backup has existed
+>   since 2026-10-21: `Tools/backup-db.sh`, run daily by a LaunchAgent,
+>   unencrypted, outside the app. Step 1 above replaces it with one inside the app.
+> - The iPhone project is at `projects/ios-app` in the studio (its own repo),
+>   **not** `~/ShhhcribbleiOS`, and it survived the wipe. Last commit 2026-04-30.
+> - The provisioning-profile prerequisite stands and is step 6a above.
 
 > **Re-prioritized 2026-09-06 with Hendri. Backup / sync (Phase B) takes #1**,
 > displacing both-sides call capture. The 2026-08-10 order below is kept intact
@@ -193,6 +252,16 @@ Three things stand out above the individual features:
 | **C15** | **Evaluate Parakeet Flash** — 250 MB, lowest-latency English (same vendor) | Half the size of our 494 MB v3 and tuned for latency — could cut both download weight and cold-start | Beta; English-only; unknown accuracy delta. Purely a benchmark task until measured | **Spike.** Measure before believing |
 | **C16** | **Export / import the whole library** — one archive of transcripts, notes, styles and dictionary | **There is no backup story today, and the cost landed on 2026-08-30**: a wiped Mac took 1,161 dictations, 10 documents and 14 notes with it, from a single unreplicated SQLite file the app never mentions. Cheap next to Phase B, and useful *after* it as the migrate-to-a-new-Mac answer | A backup you must remember to take is one nobody takes — this is a stopgap, not a substitute for sync. Export of personal transcripts needs care about where the file lands | **Autonomy-safe** (store + UI only; no audio path). Do it *before* Phase B, not instead of it |
 
+> **Corrections to the table above, 2026-11-19:**
+> - **C14:** FluidAudio's newest tag is now **v0.18.3**, five minor versions
+>   ahead of our 0.13.6 pin, not two. The bump is step 3 of the running order and
+>   starts by reading the release notes from 0.14 to 0.18 for further API breaks.
+>   The iPhone app tracks FluidAudio `main`, so the two apps transcribe with
+>   different versions today.
+> - **C16:** *"There is no backup story today"* was true when written. A local
+>   backup has existed since 2026-10-21 (`Tools/backup-db.sh`). C16 is now step 1
+>   and covers backup, export and import in the app.
+
 ### Defect found in our own code (not a feature)
 
 **Unbounded sample buffer on long captures.** Our `samples: [Float]` holds the entire recording at 16 kHz mono Float32 = **3.84 MB/min**, and call capture caps at **60 minutes** ([`AppDelegate.swift:100`](../Shhhcribble/App/AppDelegate.swift:100)). That is **~230 MB resident**, with transient ~460 MB peaks when the array doubles capacity, and a **single 60-minute transcribe at the end with no partial result if anything fails**. Unhit only because call capture has never run end-to-end at length. **Logged under Open bugs / gates below. Fix is C2.**
@@ -256,6 +325,19 @@ A fourth rail tab beside Transcriptions / Dictionary / Settings.
 ---
 
 ### Phase B — Cross-device sync (item 4) — scope clarified 2026-07-10
+
+> **Superseded in part, 2026-11-19.** Read the running order at the top first.
+> - **The "SwiftData + CloudKit" path recommended below is replaced by
+>   CKSyncEngine over the existing SQLite store.** Moving the Mac app to SwiftData
+>   would rewrite storage and 14 migrations for no gain. The data model is
+>   unified by a shared Swift package (`Core/`), which the iPhone app adopts in
+>   place of its SwiftData model.
+> - *"There is no backup story at all today"* is out of date since 2026-10-21.
+> - The iPhone project is at `projects/ios-app`, not `~/ShhhcribbleiOS`.
+> - The three gotchas (release pipeline, privacy wording, CloudKit constraints)
+>   all still hold. One more was found: an ad-hoc build cannot carry iCloud
+>   entitlements at all, so Debug and CI keep the plain entitlements file and the
+>   app checks at run time whether sync is available in this build.
 
 Goal: transcript history available across the user's Macs **and** the iPhone app, tied to their Apple account.
 
@@ -391,6 +473,8 @@ Cap-10 UserDefaults JSON → durable, searchable. Both competitors use SQLite.
 ## Phase B (later, dedicated) — Notes / sticky-notes + iOS sync
 
 > **2026-07-23:** the Notes half of this phase shipped Mac-only (see the live pointer, item 4) — B0's note-entity/sticky-lifecycle questions are settled and B2 (desktop sticky UI) is built. What remains of Phase B is the **sync** program: B1 + B3, now covering both `transcripts` and `notes`.
+
+> **2026-11-19:** what remains of this phase is steps 5 to 7 of the running order at the top. The iPhone project is at `projects/ios-app` (not `~/ShhhcribbleiOS`), and sync is CKSyncEngine over SQLite, not SwiftData.
 
 The companion **Scribble iOS** app vision. Its own multi-sprint phase; starts with a design session. Same Apple ID → CloudKit private DB.
 - **Granola insight (2026-07):** Granola's model separates **raw capture from the AI-enhanced note** (+ note versions) — worth borrowing as the note data-model shape. Avoid their custom cloud backend; CloudKit private DB stays our sync path. (See `COMPETITIVE-REFERENCE.md` Granola notes.)
