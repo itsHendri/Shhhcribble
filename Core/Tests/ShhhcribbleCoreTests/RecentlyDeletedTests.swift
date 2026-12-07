@@ -353,4 +353,62 @@ final class RecentlyDeletedTests: XCTestCase {
         XCTAssertEqual(store.retireDoneTasks(now: base.addingTimeInterval(40 * day)), 0)
         XCTAssertEqual(store.retireDoneTasks(now: base.addingTimeInterval(57 * day)), 1)
     }
+
+    // MARK: Tasks have no bin (2026-12-07)
+
+    /// Recently Deleted lists notes and transcripts, never tasks, even while a
+    /// deleted task waits out its Undo.
+    func testTheBinListsNoTasks() {
+        let store = TranscriptStore(path: ":memory:")
+        let task = store.addTask(text: "A task")
+        let note = Note(text: "A note")
+        store.addNote(note)
+        store.trashNote(id: task.id, now: base)
+        store.trashNote(id: note.id, now: base)
+        XCTAssertEqual(store.binItems.map(\.id), [note.id])
+        XCTAssertEqual(store.binCount, 1)
+    }
+
+    /// After Undo the task is back and nothing deletes it; without Undo it goes.
+    func testADeletedTaskGoesUnlessUndone() {
+        let store = TranscriptStore(path: ":memory:")
+        let kept = store.addTask(text: "Undone")
+        let gone = store.addTask(text: "Deleted")
+        store.trashNote(id: kept.id, now: base)
+        store.trashNote(id: gone.id, now: base)
+        store.restoreNote(id: kept.id, now: base.addingTimeInterval(2))
+
+        store.deleteTaskIfStillBinned(id: kept.id)
+        store.deleteTaskIfStillBinned(id: gone.id)
+
+        XCTAssertEqual(store.notes.map(\.id), [kept.id])
+        XCTAssertTrue(store.trashedNotes.isEmpty)
+    }
+
+    /// Only tasks: a binned note is never deleted this way.
+    func testDeleteTaskIfStillBinnedLeavesNotes() {
+        let store = TranscriptStore(path: ":memory:")
+        let note = Note(text: "A note")
+        store.addNote(note)
+        store.trashNote(id: note.id, now: base)
+        store.deleteTaskIfStillBinned(id: note.id)
+        XCTAssertEqual(store.trashedNotes.map(\.id), [note.id])
+    }
+
+    /// purgeTrash clears a task left in the bin, but not one still inside
+    /// its Undo time, and never a binned note.
+    func testPurgeTrashClearsLeftoverTasks() {
+        let store = TranscriptStore(path: ":memory:")
+        let leftover = store.addTask(text: "Left behind")
+        let fresh = store.addTask(text: "Just deleted")
+        let note = Note(text: "A note")
+        store.addNote(note)
+        store.trashNote(id: leftover.id, now: base)
+        store.trashNote(id: note.id, now: base)
+        store.trashNote(id: fresh.id, now: base.addingTimeInterval(95))
+
+        store.purgeTrash(now: base.addingTimeInterval(100))
+
+        XCTAssertEqual(Set(store.trashedNotes.map(\.id)), [fresh.id, note.id])
+    }
 }

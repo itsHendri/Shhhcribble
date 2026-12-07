@@ -671,12 +671,30 @@ public final class TranscriptStore: ObservableObject {
 
     /// Everything in the bin, notes and transcripts together, most recently
     /// binned first. What the Recently Deleted page lists.
+    ///
+    /// **No tasks** (Hendri, 2026-12-07: "Recently Deleted is for notes, Done
+    /// is for tasks"). A deleted task sits in the bin only for its Undo line,
+    /// then `deleteTaskIfStillBinned` removes it for good.
     public var binItems: [BinItem] {
-        let all = trashedNotes.map(BinItem.note) + trashedTranscripts.map(BinItem.transcript)
+        let all = trashedNotes.filter { !$0.isTask }.map(BinItem.note)
+            + trashedTranscripts.map(BinItem.transcript)
         return all.sorted { ($0.deletedAt, $0.id.uuidString) > ($1.deletedAt, $1.id.uuidString) }
     }
 
-    public var binCount: Int { trashedNotes.count + trashedTranscripts.count }
+    public var binCount: Int { trashedNotes.filter { !$0.isTask }.count + trashedTranscripts.count }
+
+    /// How long a deleted task may sit in the bin waiting for Undo before
+    /// `purgeTrash` treats it as left behind. Well past the Undo line's six
+    /// seconds, so a purge never takes a task the user can still bring back.
+    public nonisolated static let taskUndoGrace: TimeInterval = 60
+
+    /// Delete a binned task for good, once its Undo line is gone. Does
+    /// nothing if Undo brought it back, or if it is not a task.
+    public func deleteTaskIfStillBinned(id: UUID) {
+        reloadIfChangedElsewhere()
+        guard let note = trashedNotes.first(where: { $0.id == id }), note.isTask else { return }
+        deleteNote(id: id)
+    }
 
     public func clearAll() {
         exec("DELETE FROM transcripts;", bind: nil)
@@ -1517,11 +1535,17 @@ public final class TranscriptStore: ObservableObject {
     /// there does it for all of them once sync carries the delete.
     /// Returns how many were deleted.
     ///
-    /// Runs `retireDoneTasks` first, so the one call every device already
-    /// makes also clears tasks done for over 30 days.
+    /// Runs `retireDoneTasks` first and clears tasks left in the bin, so the
+    /// one call every device already makes covers both.
     @discardableResult
     public func purgeTrash(olderThan days: Int = TranscriptStore.trashRetentionDays, now: Date = Date()) -> Int {
         retireDoneTasks(now: now)
+        // A task has no bin: one left in it (deleted before tasks left the
+        // bin, or the app quit inside the Undo seconds) goes for good.
+        let graceCutoff = now.addingTimeInterval(-TranscriptStore.taskUndoGrace)
+        for task in trashedNotes where task.isTask && (task.deletedAt ?? now) < graceCutoff {
+            deleteNote(id: task.id)
+        }
         let cutoff = now.addingTimeInterval(-Double(days) * 86_400)
         let expiredNotes = trashedNotes.filter { ($0.deletedAt ?? now) < cutoff }
         let expiredTranscripts = trashedTranscripts.filter { ($0.deletedAt ?? now) < cutoff }

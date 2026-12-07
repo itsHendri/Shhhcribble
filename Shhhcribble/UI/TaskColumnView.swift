@@ -225,10 +225,17 @@ struct TaskColumnView: View {
         addFocused = true
     }
 
+    /// A deleted task has no bin (Hendri, 2026-12-07): it waits out the Undo
+    /// line, then goes for good. Binning it first is what lets Undo bring it
+    /// back; a second delete replacing the Undo line does not stop this one.
     private func bin(_ task: Note) {
         editing = nil
         store.trashNote(id: task.id)
-        undo.show("Moved to Recently Deleted") { [store] in store.restoreNote(id: task.id) }
+        undo.show("Task deleted") { [store] in store.restoreNote(id: task.id) }
+        Task { @MainActor [store] in
+            try? await Task.sleep(for: UndoState.duration + .seconds(1))
+            store.deleteTaskIfStillBinned(id: task.id)
+        }
     }
 
     private func confirm(_ meeting: Note) {
