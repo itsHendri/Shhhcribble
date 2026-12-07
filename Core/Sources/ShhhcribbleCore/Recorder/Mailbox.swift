@@ -61,7 +61,7 @@ public enum MailboxError: LocalizedError, Equatable {
 /// exists, this type is the only thing that changes.
 ///
 ///     GET    {base}/api/health                 200 when the mailbox is up
-///     GET    {base}/api/recordings             {"recordings": [ {id, size, sha256, recordedAt, clockSet, uploadedAt, device} ]}
+///     GET    {base}/api/recordings             {"recordings": [ {id, size, sha256, recordedAt, receivedAt, durationMs, markers, device, firmware} ]}
 ///     GET    {base}/api/recordings/{id}        the audio, as the recorder wrote it
 ///     DELETE {base}/api/recordings/{id}        200 or 204; 404 also counts as done
 ///
@@ -146,7 +146,11 @@ public struct MailboxClient: Mailbox {
             if let seconds = value as? Double { return Date(timeIntervalSince1970: seconds) }
             if let text = value as? String {
                 if let seconds = Double(text) { return Date(timeIntervalSince1970: seconds) }
-                return ISO8601DateFormatter().date(from: text)
+                // The mailbox writes milliseconds ("…:33.000Z"), which the
+                // default ISO 8601 reader refuses; try with them, then without.
+                let withFraction = ISO8601DateFormatter()
+                withFraction.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+                return withFraction.date(from: text) ?? ISO8601DateFormatter().date(from: text)
             }
             return nil
         }
@@ -158,7 +162,8 @@ public struct MailboxClient: Mailbox {
                                sha256: (object["sha256"] as? String)?.lowercased(),
                                recordedAt: date(object["recordedAt"]),
                                clockWasSet: object["clockSet"] as? Bool ?? true,
-                               uploadedAt: date(object["uploadedAt"]),
+                               // The live contract calls it receivedAt.
+                               uploadedAt: date(object["receivedAt"]) ?? date(object["uploadedAt"]),
                                device: object["device"] as? String)
         }
     }

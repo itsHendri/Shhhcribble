@@ -353,6 +353,31 @@ final class RecorderReceiverTests: XCTestCase {
         XCTAssertThrowsError(try MailboxClient.decodeList(Data("not json".utf8)))
     }
 
+    /// The live mailbox's list, as its README gives it (2026-12-07): the upload
+    /// time is `receivedAt`, times carry milliseconds, and `recordedAt` is null
+    /// when the recorder's clock was never set.
+    func testTheLiveMailboxListIsRead() throws {
+        let json = """
+        {"recordings": [
+          {"id": "3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d", "size": 480044, "sha256": "9c1f",
+           "recordedAt": "2026-11-19T14:22:33.000Z", "receivedAt": "2026-11-19T14:23:05.120Z",
+           "durationMs": 15000, "markers": [], "device": "recorder-1", "firmware": "0.1.0"},
+          {"id": "a1b2c3d4-0000-4000-8000-000000000001", "size": 32044, "sha256": "ab",
+           "recordedAt": null, "receivedAt": "2026-12-07T10:00:00.500Z",
+           "durationMs": null, "markers": [], "device": null, "firmware": null}
+        ], "truncated": false}
+        """
+        let items = try MailboxClient.decodeList(Data(json.utf8))
+        XCTAssertEqual(items.count, 2)
+        let recorded = try XCTUnwrap(items[0].recordedAt)
+        XCTAssertEqual(recorded.timeIntervalSince1970, 1_795_098_153, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(items[0].uploadedAt).timeIntervalSince1970, 1_795_098_185.12, accuracy: 0.001)
+        XCTAssertEqual(items[0].device, "recorder-1")
+        XCTAssertNil(items[1].recordedAt)
+        XCTAssertEqual(try XCTUnwrap(items[1].uploadedAt).timeIntervalSince1970, 1_796_637_600.5, accuracy: 0.001)
+        XCTAssertNil(items[1].device)
+    }
+
     func testAnIdCannotEscapeItsPathSegment() {
         XCTAssertEqual(MailboxClient.escaped("../../admin?x=1"), "%2E%2E%2F%2E%2E%2Fadmin%3Fx%3D1")
         XCTAssertEqual(MailboxClient.escaped("0F8B0C5E-6C0A"), "0F8B0C5E-6C0A")
