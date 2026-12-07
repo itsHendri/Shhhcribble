@@ -23,6 +23,9 @@ public final class RecorderReceiver {
         /// Recordings whose note was already here (another receiver, or an
         /// earlier run cut short after saving). Cleared from the mailbox.
         public var alreadyHere = 0
+        /// Short recordings with no speech (a press by mistake): no note is
+        /// made, the audio stays on this device, and the mailbox is cleared.
+        public var skipped = 0
         /// Recordings left in the mailbox to try again, with why.
         public var failed: [String] = []
         public init() {}
@@ -34,6 +37,12 @@ public final class RecorderReceiver {
     /// What a note says when a recording held no speech. The press still ends
     /// as a note, with its audio, rather than vanishing.
     public static let nothingHeard = "Nothing was heard in this recording."
+
+    /// Below this length a recording with no speech makes no note (Hendri,
+    /// 2026-12-07): it is almost always the button pressed by mistake. A
+    /// longer one with no words still becomes a "Nothing was heard" note, so
+    /// a real recording the model could not read never disappears unseen.
+    public static let minimumSilentNoteSeconds: Double = 3
 
     private let store: TranscriptStore
     private let mailbox: Mailbox
@@ -111,8 +120,10 @@ public final class RecorderReceiver {
                 continue
             }
             do {
-                try await receive(item, as: noteID)
-                report.received += 1
+                switch try await receive(item, as: noteID) {
+                case .saved: report.received += 1
+                case .skipped: report.skipped += 1
+                }
             } catch {
                 // Left in the mailbox; the next run tries again.
                 report.failed.append("\(item.id): \(error.localizedDescription)")
@@ -122,7 +133,15 @@ public final class RecorderReceiver {
         return report
     }
 
-    private func receive(_ item: MailboxItem, as noteID: UUID) async throws {
+    private enum Outcome { case saved, skipped }
+
+    /// A WAV's length from its size, for when the transcriber gives none:
+    /// 16 kHz, 16-bit, mono after a 44-byte header.
+    static func wavSeconds(byteCount: Int) -> Double {
+        Double(max(0, byteCount - 44)) / Double(WAVRepair.sampleRate * 2)
+    }
+
+    private func receive(_ item: MailboxItem, as noteID: UUID) async throws -> Outcome {
         let fm = FileManager.default
         let audio = audioURL(for: noteID)
         let partial = audio.appendingPathExtension("partial")
@@ -151,6 +170,17 @@ public final class RecorderReceiver {
             throw error
         }
         let raw = result.raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let seconds = result.duration > 0
+            ? result.duration
+            : Self.wavSeconds(byteCount: (try? Data(contentsOf: audio).count) ?? 0)
+        if raw.isEmpty, seconds < Self.minimumSilentNoteSeconds {
+            // A press by mistake. The audio is kept like any other (and
+            // purged with it), so nothing is truly lost.
+            if !keepAudio() { try? fm.removeItem(at: audio) }
+            try await mailbox.delete(id: item.id)
+            log.notice("Recording \(item.id, privacy: .public) skipped: \(seconds, privacy: .public) s with no speech")
+            return .skipped
+        }
 
         var note = Note(id: noteID, createdAt: createdAt(for: item), modifiedAt: now(), text: Self.nothingHeard)
         note.origin = .recorder
@@ -181,13 +211,14 @@ public final class RecorderReceiver {
 
         // The note is saved before the mailbox is touched.
         guard !store.notes.contains(where: { $0.id == noteID }),
-              !store.trashedNotes.contains(where: { $0.id == noteID }) else { return }
+              !store.trashedNotes.contains(where: { $0.id == noteID }) else { return .saved }
         store.addNote(note)
         guard store.notes.contains(where: { $0.id == noteID }) else {
             throw ReceiveError.notSaved
         }
         if !keepAudio() { try? fm.removeItem(at: audio) }
         try await mailbox.delete(id: item.id)
+        return .saved
     }
 
     private func cleaned(_ text: String, _ dictionary: [DictionaryEntry]) async -> String {

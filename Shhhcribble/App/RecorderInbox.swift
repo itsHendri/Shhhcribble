@@ -78,8 +78,17 @@ final class RecorderInbox: ObservableObject {
         lastChecked = Date()
         if let problem = report.failed.first {
             lastMessage = problem
-        } else if report.received > 0 {
-            lastMessage = report.received == 1 ? "1 new note from the recorder." : "\(report.received) new notes from the recorder."
+        } else if report.received > 0 || report.skipped > 0 {
+            var parts: [String] = []
+            if report.received > 0 {
+                parts.append(report.received == 1 ? "1 new note from the recorder." : "\(report.received) new notes from the recorder.")
+            }
+            if report.skipped > 0 {
+                parts.append(report.skipped == 1
+                    ? "1 short recording had no speech and was left out."
+                    : "\(report.skipped) short recordings had no speech and were left out.")
+            }
+            lastMessage = parts.joined(separator: " ")
         } else {
             lastMessage = "Nothing waiting."
         }

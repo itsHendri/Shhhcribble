@@ -67,13 +67,14 @@ final class RecorderReceiverTests: XCTestCase {
 
     /// A receiver whose "speech model" returns a scripted line per recording.
     private func receiver(_ store: TranscriptStore, _ mailbox: FakeMailbox, says: [String: String],
-                          keepAudio: Bool = true, transcribeFails: Bool = false) -> RecorderReceiver {
+                          keepAudio: Bool = true, transcribeFails: Bool = false,
+                          seconds: Double = 2.5) -> RecorderReceiver {
         RecorderReceiver(
             store: store, mailbox: mailbox, audioFolder: folder, keepAudio: { keepAudio },
             transcribe: { url in
                 if transcribeFails { throw MailboxError.badResponse }
                 let id = url.deletingPathExtension().lastPathComponent
-                return (says[id] ?? "", 2.5)
+                return (says[id] ?? "", seconds)
             },
             clean: { text, _ in text },
             now: { [now] in now }, calendar: lisbon)
@@ -151,14 +152,50 @@ final class RecorderReceiverTests: XCTestCase {
         XCTAssertEqual(meeting.text, "Meeting, Ana Tuesday at three.")
     }
 
-    func testARecordingWithNoSpeechStillEndsAsANote() async {
+    func testALongRecordingWithNoSpeechStillEndsAsANote() async {
         let s = store(), box = FakeMailbox()
         let id = UUID()
         box.add(id.uuidString, wav())
-        let report = await receiver(s, box, says: [:]).checkNow()
+        let report = await receiver(s, box, says: [:], seconds: 11).checkNow()
         XCTAssertEqual(report.received, 1)
         XCTAssertEqual(s.notes[0].text, RecorderReceiver.nothingHeard)
         XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("\(id.uuidString).wav").path))
+    }
+
+    /// Under three seconds with no speech is a press by mistake: no note,
+    /// the mailbox is cleared, the audio stays on the device.
+    func testAShortRecordingWithNoSpeechMakesNoNote() async {
+        let s = store(), box = FakeMailbox()
+        let id = UUID()
+        box.add(id.uuidString, wav())
+        let report = await receiver(s, box, says: [:], seconds: 2.5).checkNow()
+        XCTAssertEqual(report.received, 0)
+        XCTAssertEqual(report.skipped, 1)
+        XCTAssertTrue(s.notes.isEmpty)
+        let waiting = try? await box.list()
+        XCTAssertEqual(waiting?.count, 0)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("\(id.uuidString).wav").path))
+    }
+
+    /// A short recording that did say something is kept, however short.
+    func testAShortRecordingWithSpeechIsKept() async {
+        let s = store(), box = FakeMailbox()
+        let id = UUID()
+        box.add(id.uuidString, wav())
+        let report = await receiver(s, box, says: [id.uuidString: "Yeah."], seconds: 0.6).checkNow()
+        XCTAssertEqual(report.received, 1)
+        XCTAssertEqual(s.notes.map(\.text), ["Yeah."])
+    }
+
+    /// With no length from the transcriber, the file's own length decides.
+    func testTheFileLengthDecidesWhenNoneIsGiven() async {
+        let s = store(), box = FakeMailbox()
+        let short = UUID(), long = UUID()
+        box.add(short.uuidString, wav(1))
+        box.add(long.uuidString, wav(5))
+        let report = await receiver(s, box, says: [:], seconds: 0).checkNow()
+        XCTAssertEqual(report.skipped, 1)
+        XCTAssertEqual(s.notes.map(\.id), [long])
     }
 
     // MARK: - Nothing lost, nothing doubled
