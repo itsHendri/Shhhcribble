@@ -42,6 +42,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and your iPhone through your own iCloud. It is not switched on in this
   version: the page says sync is not available yet.
 
+- **Notes from the pocket recorder.** Point Shhhcribble at your own mailbox in
+  Settings, Recorder, and it fetches what the recorder left there,
+  transcribes it on this Mac and files it. A note that starts with
+  "Reminder" or "To do" becomes a task; one that starts with "Meeting" waits
+  for your yes. The audio is kept 30 days on this Mac, or not at all.
+
 ### Changed
 - **One look with the iPhone app.** One blue everywhere (slightly deeper in
   light mode so it stays readable on grey), round checkboxes in the task

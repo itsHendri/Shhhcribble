@@ -2954,12 +2954,12 @@ public final class TranscriptStore: ObservableObject {
         return true
     }
 
-    private func bindOptionalText(_ stmt: OpaquePointer?, _ index: Int32, _ value: String?) {
+    func bindOptionalText(_ stmt: OpaquePointer?, _ index: Int32, _ value: String?) {
         if let value { sqlite3_bind_text(stmt, index, value, -1, Self.SQLITE_TRANSIENT) }
         else { sqlite3_bind_null(stmt, index) }
     }
 
-    private func bindOptionalDouble(_ stmt: OpaquePointer?, _ index: Int32, _ value: Double?) {
+    func bindOptionalDouble(_ stmt: OpaquePointer?, _ index: Int32, _ value: Double?) {
         if let value { sqlite3_bind_double(stmt, index, value) }
         else { sqlite3_bind_null(stmt, index) }
     }

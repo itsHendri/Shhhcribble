@@ -85,6 +85,14 @@ public enum SyncMapper {
         if let v = note.doneChangedAt { f["doneChangedAt"] = .double(v.timeIntervalSince1970) }
         if let v = note.sourceTranscriptID { f["sourceTranscriptID"] = .string(v.uuidString) }
         if let v = note.sourceActionItem { f["sourceActionItem"] = .string(v) }
+        f["origin"] = .string(note.origin.rawValue)
+        if let v = note.originDetail { f["originDetail"] = .string(v) }
+        if let v = note.rawText { f["rawText"] = .string(v) }
+        if let v = note.durationSec { f["durationSec"] = .double(v) }
+        if let v = note.eventState { f["eventState"] = .string(v.rawValue) }
+        if let v = note.eventStart { f["eventStart"] = .double(v.timeIntervalSince1970) }
+        if let v = note.eventEnd { f["eventEnd"] = .double(v.timeIntervalSince1970) }
+        f["eventAllDay"] = .double(note.eventAllDay ? 1 : 0)
         if let json = TagCoding.encode(note.tags) { f["tags"] = .string(json) }
         // Where the note came from and what was heard. Missing from the
         // mapping until 2026-11-21, so the first sync wrote them back as
@@ -127,6 +135,14 @@ public enum SyncMapper {
         note.sourceTranscriptID = string(row, "sourceTranscriptID").flatMap(UUID.init(uuidString:))
         note.sourceActionItem = string(row, "sourceActionItem")
         note.richText = data(row, "richText")
+        note.origin = string(row, "origin").flatMap(NoteOrigin.init(rawValue:)) ?? .typed
+        note.originDetail = string(row, "originDetail")
+        note.rawText = string(row, "rawText")
+        note.durationSec = double(row, "durationSec")
+        note.eventState = string(row, "eventState").flatMap(NoteEventState.init(rawValue:))
+        note.eventStart = date(row, "eventStart")
+        note.eventEnd = date(row, "eventEnd")
+        note.eventAllDay = int(row, "eventAllDay") == 1
         note.tags = TagCoding.decode(string(row, "tags"))
         note.origin = string(row, "origin").flatMap(NoteOrigin.init(rawValue:)) ?? .typed
         note.originDetail = string(row, "originDetail")

@@ -47,6 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var fileTranscriber: FileTranscriber!
     private var libraryBackup: LibraryBackup!
     private var librarySync: LibrarySync!
+    private var recorderInbox: RecorderInbox!
     /// The Mac has no push for sync yet, so it asks iCloud for changes itself:
     /// every few minutes, on wake, and when the window opens.
     private var syncFetchTimer: Timer?
@@ -302,6 +303,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] status in self?.handleFileStatus(status) }
             .store(in: &cancellables)
+
+        // The pocket recorder's mailbox. Does nothing until an address and a
+        // token are set in Settings, Recorder. A look only starts while no
+        // dictation, file job or call capture is running.
+        recorderInbox = RecorderInbox(store: transcriptStore, fileTranscriber: fileTranscriber, isIdle: { [weak self] in
+            guard let self else { return false }
+            return self.state == .idle && !self.dictationStarting && !self.isCallCapturing && !self.fileTranscriber.isRunning
+        })
+        recorderInbox.start()
 
         let soundwaveViewModel = SoundwaveViewModel()
         soundwavePanel = SoundwavePanel(viewModel: soundwaveViewModel)
@@ -867,6 +877,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 engine: transcriptionEngine,
                 backup: libraryBackup,
                 sync: librarySync,
+                recorder: recorderInbox,
                 appDelegate: self,
                 onTranscribeFile: { [weak self] in self?.presentFilePicker() },
                 onQuit: { NSApp.terminate(nil) }
