@@ -70,9 +70,9 @@ Shhhcribble/
 
 ## Load-bearing decisions (don't relitigate without reading why)
 
-### The recorder receiver (2026-11-19, on a branch, built against a stand-in mailbox)
+### The recorder receiver (2026-11-19, merged 2026-12-07 after the first real run)
 
-Step 7. The Mac is the first receiver for the pocket recorder (see the ecosystem doc). Core: [Recorder/Mailbox.swift](Core/Sources/ShhhcribbleCore/Recorder/Mailbox.swift) and [Recorder/RecorderReceiver.swift](Core/Sources/ShhhcribbleCore/Recorder/RecorderReceiver.swift). App: `App/RecorderInbox.swift`, `App/Keychain.swift`, `UI/RecorderSettingsView.swift`, and a recorder job in `FileTranscriber`. **On branch `shhhcribble/recorder-receiver`, which sits on top of the sync branch (both change the schema), not merged.**
+Step 7. The Mac is the first receiver for the pocket recorder (see the ecosystem doc). Core: [Recorder/Mailbox.swift](Core/Sources/ShhhcribbleCore/Recorder/Mailbox.swift) and [Recorder/RecorderReceiver.swift](Core/Sources/ShhhcribbleCore/Recorder/RecorderReceiver.swift). App: `App/RecorderInbox.swift`, `App/Keychain.swift`, `UI/RecorderSettingsView.swift`, and a recorder job in `FileTranscriber`. **Merged into main on 2026-12-07**, after its first real run against the live mailbox.
 
 - **The order is the safety.** A recording is deleted from the mailbox only after its note is saved, and the first thing done with any recording is to check whether its note is already here. A crash, a sleep or a second receiver therefore repeats work or skips it; it never loses a note and never makes two. **There is deliberately no ledger of stages**: the note's own existence is the record that it arrived.
 - **The recording id is the note id.** A UUID is used as it is; any other id is turned into a UUID the same way on every device.
