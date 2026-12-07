@@ -97,7 +97,11 @@ final class TranscriptionEngine: ObservableObject {
         print("[Shhhcribble] Transcribing \(audioSamples.count) samples " +
               "(~\(String(format: "%.1f", Double(audioSamples.count) / targetSampleRate))s of audio)…")
 
-        let result = try await asr.transcribe(audioSamples, source: .system)
+        // FluidAudio 0.15+ hands the decoder state to the caller. A fresh one
+        // per call: every dictation and every file is its own utterance, and
+        // carrying the last token of one into the next is not wanted.
+        var decoderState = TdtDecoderState.make(decoderLayers: await asr.decoderLayerCount)
+        let result = try await asr.transcribe(audioSamples, decoderState: &decoderState)
         let text = result.text
         print("[Shhhcribble] Transcription result: \"\(text)\"")
         return text
@@ -143,7 +147,8 @@ final class TranscriptionEngine: ObservableObject {
         }
         defer { progressTask?.cancel() }
 
-        let result = try await asr.transcribe(url, source: .system)
+        var decoderState = TdtDecoderState.make(decoderLayers: await asr.decoderLayerCount)
+        let result = try await asr.transcribe(url, decoderState: &decoderState)
         return FileTranscriptionResult(text: result.text, duration: result.duration)
     }
 

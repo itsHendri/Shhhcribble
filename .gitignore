@@ -29,3 +29,5 @@ build/
 # Swift package build output
 Core/.build/
 Core/.swiftpm/
+# Generated speech clips for the transcription regression check
+Testing/asr/corpus/
