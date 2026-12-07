@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.16.0] - 2026-12-07
+
 ### Added
 - **Notes from the pocket recorder.** Point Shhhcribble at your own mailbox in
   Settings, Recorder, and it fetches what the recorder left there,
@@ -17,22 +19,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   "Reminder" or "To do" becomes a task; one that starts with "Meeting" waits
   for your yes. The audio is kept 30 days on this Mac, or not at all.
   A recording under 3 seconds with nothing said makes no note.
-
-### Changed
-- **Done stays short.** A task that has been done for 30 days is deleted;
-  until then you can un-tick it. Open tasks are never cleared.
-- **Deleting a task is final once Undo is gone.** Recently Deleted is for
-  notes, dictations and transcribed files and calls; tasks no longer appear
-  there.
-
-## [1.16.0] - 2026-12-07
-
-### Added
 - **Tasks.** A task column is always open on the right of the window. Type a
   task, with a day or time in it if you like ("Call the bank Friday at three"),
   tick it off, snooze it. When one comes due, a banner says so, the menu-bar
   icon shows a bell, and if Shhhcribble is not running a macOS notification
-  does instead. Action items from a summary land here too.
+  does instead. Action items from a summary land here too. A task done for
+  30 days is cleared from Done, and a deleted task is gone once its Undo line
+  is.
 - **Recently Deleted.** Deleting a note, a dictation or a transcribed file or
   call now puts it in Recently Deleted for 30 days, with an Undo line for a few
   seconds instead of a question first. Recently Deleted appears in the sidebar
