@@ -35,21 +35,21 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.15.1</string>
+	<string>1.16.0</string>
 	<key>CFBundleVersion</key>
-	<string>19</string>
+	<string>20</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSAccessibilityUsageDescription</key>
 	<string>Shhhcribble uses Accessibility to insert transcribed text directly at the cursor in the focused app.</string>
-	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>Shhhcribble adds a meeting you spoke to your calendar, only after you click Add to Calendar on it. Nobody is invited.</string>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>Shhhcribble pauses Spotify and Apple Music while you dictate, then resumes them when you stop. This lets you keep music going in the background without it drowning out your voice.</string>
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>Shhhcribble records the audio coming out of your speakers, but only during a call you have chosen to transcribe, so the transcript includes what the other person said. It is transcribed on this Mac and never uploaded.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Shhhcribble adds a meeting you spoke to your calendar, only after you click Add to Calendar on it. Nobody is invited.</string>
 	<key>NSDesktopFolderUsageDescription</key>
 	<string>Shhhcribble keeps a backup of your library in the folder you chose.</string>
 	<key>NSDocumentsFolderUsageDescription</key>

@@ -10,29 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
-- **"Couldn't make a summary" on short spoken notes.** A faithful summary
-  ("The speaker mentioned setting up voice notes…") was thrown away by the
-  check against made-up summaries, because it counted words like "the
-  speaker mentioned" that a speaker never says. It now counts only the words
-  that carry meaning, so real summaries pass and invented ones still don't.
-
-### Changed
-- The shared package is now two products: `ShhhcribbleLibrary` (the library, light
-  enough for the iPhone widget) and `ShhhcribbleCore` (the text pipeline, which
-  brings the library along). Nothing changes for either app.
-- **One look with the iPhone app.** One blue everywhere (slightly deeper in
-  light mode so it stays readable on grey), round checkboxes in the task
-  column, and an overdue task's date on a soft red fill next to the word
-  "overdue". The recording pill's dot uses the same blue. Filled buttons use
-  the light-mode blue in dark mode too, so their white words stay readable.
-- **Notes list rows.** Each row shows up to two lines of the note, then the
-  time, where it came from (iPhone, Recorder, Typed, Imported, Call) and how
-  long it was, under a heading per day: Today, Yesterday, Friday, 20 November.
-- **Summary on top.** A transcribed file or call now opens on one page: the
-  summary and its to-dos first, then the transcript (it used to be two tabs).
-  A note with a summary, often made on the iPhone, shows it above the note,
-  and a longer note can be summarised on the Mac too.
+## [1.16.0] - 2026-12-07
 
 ### Added
 - **Tasks.** A task column is always open on the right of the window. Type a
@@ -40,9 +18,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tick it off, snooze it. When one comes due, a banner says so, the menu-bar
   icon shows a bell, and if Shhhcribble is not running a macOS notification
   does instead. Action items from a summary land here too.
-- **Spoken meetings wait for a yes.** A meeting you speak to the recorder sits
-  at the top of the task column as a card; Add to Calendar puts it in your
-  default calendar, with nobody invited.
 - **Recently Deleted.** Deleting a note, a dictation or a transcribed file or
   call now puts it in Recently Deleted for 30 days, with an Undo line for a few
   seconds instead of a question first. Recently Deleted appears in the sidebar
@@ -56,11 +31,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   already there, so on a new Mac it is a full restore and on an old one it is
   safe to run twice. The file holds dictations, documents, notes, the
   dictionary and your styles; settings and audio are not in it.
-
-- **Sync with your own iCloud, off by default.** A Sync page in Settings keeps
-  notes, tasks, documents, the dictionary and your styles the same on your
-  Macs and your iPhone. Turning it on shows exactly what then leaves the Mac.
-  Audio and settings never sync.
+- **A Sync page in Settings**, for keeping your library the same on your Macs
+  and your iPhone through your own iCloud. It is not switched on in this
+  version: the page says sync is not available yet.
 
 - **Notes from the pocket recorder.** Point Shhhcribble at your own mailbox in
   Settings, Recorder, and it fetches what the recorder left there,
@@ -69,29 +42,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for your yes. The audio is kept 30 days on this Mac, or not at all.
 
 ### Changed
+- **One look with the iPhone app.** One blue everywhere (slightly deeper in
+  light mode so it stays readable on grey), round checkboxes in the task
+  column, and an overdue task's date on a soft red fill next to the word
+  "overdue". The recording pill's dot uses the same blue. Filled buttons use
+  the light-mode blue in dark mode too, so their white words stay readable.
+- **Notes list rows.** Each row shows up to two lines of the note, then the
+  time, where it came from (iPhone, Recorder, Typed, Imported, Call) and how
+  long it was, under a heading per day: Today, Yesterday, Friday, 20 November.
+- **Summary on top.** A transcribed file or call now opens on one page: the
+  summary and its to-dos first, then the transcript (it used to be two tabs).
+  A longer note can be summarised too, with the summary above the note.
 - **One name for what you keep.** Search results no longer have a separate
   Documents group: a transcribed file or call is listed under Notes, by date,
   with a small glyph showing it came from audio.
+- **The speech library is up to date.** FluidAudio moves from 0.13.6 to
+  0.18.3, five releases on. A fixed set of test clips transcribes the same or
+  slightly better than before.
 - The library file can now be open in more than one process at once, which the
   iPhone app's widget and keyboard need. On the Mac nothing looks different;
   the library gains two small side files. Backups and exports are still one
   file.
-- **The speech library is up to date.** FluidAudio moves from 0.13.6 to
-  0.18.3, five releases on. A fixed set of test clips transcribes the same or
-  slightly better than before.
-- Housekeeping, nothing you will see: the project file no longer carries a
-  second, stale version number, and the build server is pinned to a named
-  macOS image.
+- Housekeeping, nothing you will see: the shared code is split into two
+  packages, the project file no longer carries a second, stale version
+  number, and the build server is pinned to a named macOS image.
 
 ### Fixed
 - **Summaries work on long calls.** Anything past about four minutes of speech
   used to spin for half a minute and then offer a retry that couldn't succeed
-  either — the on-device model simply couldn't take that much text at once.
-  Long transcripts are now summarised in sections and the results combined, so
-  an hour-long call produces a summary like any other. It takes a couple of
-  minutes for a call that length, and the Summary tab now says which section
-  it's on rather than showing a spinner that looks stuck.
-
+  either: the on-device model couldn't take that much text at once. Long
+  transcripts are now summarised in sections and the results combined, so an
+  hour-long call produces a summary like any other. It takes a couple of
+  minutes for a call that length, and it says which section it's on rather
+  than showing a spinner that looks stuck.
+- **"Couldn't make a summary" on short spoken notes.** A faithful summary
+  ("The speaker mentioned setting up voice notes…") was thrown away by the
+  check against made-up summaries, because it counted words like "the
+  speaker mentioned" that a speaker never says. It now counts only the words
+  that carry meaning, so real summaries pass and invented ones still don't.
 
 ## [1.15.1] - 2026-09-06
 
