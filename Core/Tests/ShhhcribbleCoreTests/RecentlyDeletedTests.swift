@@ -301,39 +301,45 @@ final class RecentlyDeletedTests: XCTestCase {
 
     // MARK: Old done tasks (2026-12-07)
 
-    /// A task done for more than 30 days moves to the bin; one done more
-    /// recently, an open task and a plain note stay where they are.
-    func testOldDoneTasksMoveToTheBin() {
+    /// A task done for more than 30 days is deleted for good, not binned;
+    /// one done more recently, an open task and a plain note stay.
+    func testOldDoneTasksAreDeleted() {
         let store = TranscriptStore(path: ":memory:")
         let old = store.addTask(text: "Old done")
         let recent = store.addTask(text: "Recent done")
-        let open = store.addTask(text: "Still open")
+        _ = store.addTask(text: "Still open")
         store.addNote(Note(text: "A plain note"))
         store.toggleNoteDone(id: old.id, now: base)
         store.toggleNoteDone(id: recent.id, now: base.addingTimeInterval(20 * day))
 
-        let moved = store.retireDoneTasks(now: base.addingTimeInterval(31 * day))
+        let gone = store.retireDoneTasks(now: base.addingTimeInterval(31 * day))
 
-        XCTAssertEqual(moved, 1)
-        XCTAssertEqual(store.trashedNotes.map(\.text), ["Old done"])
+        XCTAssertEqual(gone, 1)
+        XCTAssertTrue(store.trashedNotes.isEmpty, "Done is the task's safety net; it skips the bin.")
         XCTAssertEqual(Set(store.notes.map(\.text)), ["Recent done", "Still open", "A plain note"])
-        XCTAssertEqual(store.trashedNotes.first?.deletedAt, base.addingTimeInterval(31 * day))
-        _ = open
     }
 
-    /// The call every device already makes does it, and the task then waits
-    /// the bin's own 30 days rather than being deleted at once.
-    func testPurgeTrashRetiresThenWaits() {
+    /// The call every device already makes does it.
+    func testPurgeTrashDeletesOldDoneTasks() {
         let store = TranscriptStore(path: ":memory:")
         let task = store.addTask(text: "Done long ago")
         store.toggleNoteDone(id: task.id, now: base)
-
-        store.purgeTrash(now: base.addingTimeInterval(40 * day))
-        XCTAssertEqual(store.trashedNotes.map(\.id), [task.id])
-
-        store.purgeTrash(now: base.addingTimeInterval(71 * day))
-        XCTAssertTrue(store.trashedNotes.isEmpty)
+        store.purgeTrash(now: base.addingTimeInterval(29 * day))
+        XCTAssertEqual(store.notes.map(\.id), [task.id])
+        store.purgeTrash(now: base.addingTimeInterval(31 * day))
         XCTAssertTrue(store.notes.isEmpty)
+        XCTAssertTrue(store.trashedNotes.isEmpty)
+    }
+
+    /// Gone from the file too, so reopening does not bring it back.
+    func testTheDeleteReachesTheFile() {
+        let store = TranscriptStore(path: path)
+        let task = store.addTask(text: "Done long ago")
+        store.toggleNoteDone(id: task.id, now: base)
+        store.retireDoneTasks(now: base.addingTimeInterval(31 * day))
+        let reopened = TranscriptStore(path: path)
+        XCTAssertFalse(reopened.notes.contains { $0.id == task.id })
+        XCTAssertFalse(reopened.trashedNotes.contains { $0.id == task.id })
     }
 
     /// Un-ticking and ticking again starts the 30 days over.
