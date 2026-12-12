@@ -5,7 +5,32 @@ The dated diary of what each session did, newest first. Decisions live in
 below the 2026-11-19 section was moved here unchanged from `CLAUDE.md` on
 2026-11-19.
 
+## 2026-12-12: where things stand (session archived here)
+
+Released and pushed: **1.16.1** (`v1.16.1`, `shhhcribble/main` at 3a20fbf on GitHub). Local `main` matches origin.
+
+### Done
+- **1.16.0** (2026-12-07): the recorder receiver, tasks with banners and notifications, Recently Deleted, backup/export/import, FluidAudio 0.18.3, the shared core package.
+- **Recorder live run:** Hendri's recorder uploads to the live mailbox and the Mac fetches every 5 minutes (kept at 5 by Hendri's choice). The early upload failures were the recorder pointing at the test mailbox; fixed in the recorder session with `./configure.py --live`.
+- **1.16.1** (2026-12-12): a plain recorder note of 5+ words is summarised on arrival and each action item becomes a task, linked to the note, with dates read from when it was said. Task ids come from the item's words, so the Mac and the iPhone make the same rows.
+- **Fixed:** an app test run no longer starts the recorder inbox. It could have fetched live recordings into the throwaway test library and then deleted them from the mailbox. Checked: nothing was lost.
+- **Mailbox login shared through iCloud Keychain** (`MailboxCredentials`, on main after 1.16.1, so not in that release). Proven on 2026-12-12: the sync test build shared it and Hendri's iPhone shows "Mailbox connected".
+
+### To test (Hendri)
+- **Tasks from a recording, on a real recording.** Say several to-dos, one with a day ("send the invoice Friday"). They should show in Tasks and on the iPhone widget within 5 minutes. Nobody has seen this run yet.
+- This Mac is running the **sync test build** (Desktop › Shhhcribble Sync Test), not the installed app. To go back, quit it and open Shhhcribble from Applications, which then offers the 1.16.1 update.
+
+### Open, most useful first
+1. **No automatic backup.** No folder is set in Settings › Backup, and the old LaunchAgent (`com.shhhcribble.backup`) fails because it still points at `~/Development/shhhcribble/Tools/backup-db.sh`. The newest copy is a manual one in `~/Shhhcribble Backups` from 2026-12-07. Fix: Hendri chooses a folder (e.g. `~/Shhhcribble Backups`), then, with his OK, unload and remove the LaunchAgent.
+2. **Signed release that syncs:** branch `shhhcribble/release-profile` (local only; now also carries `keychain-access-groups`, 04fad0c). Waits on the Developer ID profile with iCloud, the CloudKit Production deploy and `aps-environment` production.
+3. **Picked designs not built:** Mac and iPhone alignment, and the look round (both 2026-11-24, on the Design canvas page Approved · to build).
+4. Recorder: "Make it a plain note" and Listen controls; the pending-meeting screen and calendar write are built but have not run with real data.
+5. A time limit on AI cleanup (the ~50 s stall on odd input).
+6. Known rough edge: a long recording's summary can take minutes and holds the rest of that mailbox look.
+
 ## 2026-11-19: the ecosystem run
+
+*Superseded by the section above where they differ: steps 3, 4, 6b and 7 are merged and released.*
 
 Status per step of the running order in [ROADMAP.md](ROADMAP.md).
 
