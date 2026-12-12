@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   becomes a task, linked back to the note. Say several in one long recording
   and they all land in Tasks. A day or time in a task's words is read as its
   due time. Needs Apple Intelligence; without it the note arrives as before.
+- **The recorder's mailbox is set up once for both devices.** The address and
+  token travel through iCloud Keychain, so Shhhcribble on your iPhone picks
+  them up from the Mac and the other way round. Only in a build signed with a
+  provisioning profile; others keep them on this Mac as before.
 
 ## [1.16.0] - 2026-12-07
 

@@ -27,17 +27,13 @@ final class RecorderInbox: ObservableObject {
         self.isIdle = isIdle
     }
 
-    var mailboxURL: URL? {
-        guard let text = UserDefaults.standard.string(forKey: Self.urlKey)?.trimmingCharacters(in: .whitespaces),
-              let url = URL(string: text), url.scheme == "https", url.host != nil else { return nil }
-        return url
-    }
+    var mailboxURL: URL? { MailboxLogin.current?.url }
 
     var keepAudio: Bool {
         UserDefaults.standard.object(forKey: Self.keepAudioKey) as? Bool ?? true
     }
 
-    var isConfigured: Bool { mailboxURL != nil && Keychain.mailboxToken != nil }
+    var isConfigured: Bool { MailboxLogin.current != nil }
 
     static var audioFolder: URL {
         TranscriptStore.defaultDatabaseURL().deletingLastPathComponent()
@@ -45,7 +41,7 @@ final class RecorderInbox: ObservableObject {
     }
 
     private func makeReceiver() -> RecorderReceiver? {
-        guard let url = mailboxURL, let token = Keychain.mailboxToken else { return nil }
+        guard let (url, token) = MailboxLogin.current else { return nil }
         let transcriber = fileTranscriber
         return RecorderReceiver(
             store: store,
@@ -97,8 +93,11 @@ final class RecorderInbox: ObservableObject {
 
     /// For the Test Connection button.
     func testConnection() async -> String {
-        guard let url = mailboxURL else { return "Enter the mailbox address, starting with https://" }
-        guard let token = Keychain.mailboxToken else { return "Enter the receiver token." }
+        guard let (url, token) = MailboxLogin.current else {
+            return Keychain.mailboxToken == nil
+                ? "Enter the receiver token."
+                : "Enter the mailbox address, starting with https://"
+        }
         do {
             try await MailboxClient(baseURL: url, token: token).health()
             return "Connected."
