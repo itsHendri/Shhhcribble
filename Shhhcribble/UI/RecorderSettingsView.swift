@@ -17,6 +17,7 @@ struct RecorderSettingsView: View {
             Section {
                 TextField("Mailbox address", text: $address, prompt: Text("https://your-mailbox.workers.dev"))
                     .textContentType(.URL)
+                    .onSubmit { MailboxLogin.publish() }
                 HStack {
                     SecureField("Receiver token", text: $token,
                                 prompt: Text(tokenIsSaved ? "Saved in your Keychain" : "Paste the token"))
@@ -24,11 +25,12 @@ struct RecorderSettingsView: View {
                         Keychain.mailboxToken = token
                         tokenIsSaved = Keychain.mailboxToken != nil
                         token = ""
+                        MailboxLogin.publish()
                     }
                     .disabled(token.isEmpty)
                     if tokenIsSaved {
                         Button("Forget") {
-                            Keychain.mailboxToken = nil
+                            MailboxLogin.forget()
                             tokenIsSaved = false
                         }
                     }
@@ -54,7 +56,7 @@ struct RecorderSettingsView: View {
             } footer: {
                 Text("The recorder uploads to a mailbox you run on your own Cloudflare account. Shhhcribble looks there every few minutes, "
                      + "transcribes each recording on this Mac, files it in your library and then deletes it from the mailbox. "
-                     + "The token is kept in your Keychain.")
+                     + "The address and token are kept in your Keychain, which shares them with Shhhcribble on your iPhone.")
             }
 
             Section {
@@ -67,5 +69,7 @@ struct RecorderSettingsView: View {
             }
         }
         .formStyle(.grouped)
+        // An address edited without pressing Return is shared on the way out.
+        .onDisappear { MailboxLogin.publish() }
     }
 }

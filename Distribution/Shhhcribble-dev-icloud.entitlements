@@ -27,5 +27,12 @@
          received a change made on the phone (2026-11-21). -->
     <key>com.apple.developer.aps-environment</key>
     <string>development</string>
+    <!-- The recorder mailbox address and token, shared with the iPhone
+         through iCloud Keychain (MailboxCredentials, 2026-12-12). Restricted
+         like the iCloud keys, so only here and in the release profile's file. -->
+    <key>keychain-access-groups</key>
+    <array>
+        <string>L9T3PX7HVH.com.shhhcribble.shared</string>
+    </array>
 </dict>
 </plist>

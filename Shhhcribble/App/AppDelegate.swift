@@ -313,7 +313,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         })
         // Never from a test run: the store is in memory there, so a look would
         // save the live mailbox's recordings nowhere and then delete them.
-        if !hostedByTests { recorderInbox.start() }
+        if !hostedByTests {
+            MailboxLogin.settle()
+            recorderInbox.start()
+        }
 
         let soundwaveViewModel = SoundwaveViewModel()
         soundwavePanel = SoundwavePanel(viewModel: soundwaveViewModel)
