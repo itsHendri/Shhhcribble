@@ -255,8 +255,9 @@ public final class RecorderReceiver {
 
     /// Summarise a plain recorder note and turn its action items into tasks,
     /// linked back to the note the way a promoted item is, so the note's
-    /// summary marks them "In Tasks". Items the other side of a call took on
-    /// are left out; a recording is the speaker's own. Each task reads a day
+    /// summary marks them "In Tasks". Every item is kept whoever the model says
+    /// owns it: a recording has one speaker, and the model reads "Add task to
+    /// finish the plants" as someone else's job (2026-12-12). Each task reads a day
     /// and time from its words, the same way a typed task does.
     private func actionTasks(for note: inout Note) async -> [Note] {
         let words = TranscriptChunker.wordCount(note.text)
@@ -268,7 +269,7 @@ public final class RecorderReceiver {
         note.actionItems = result.actionItems
         var tasks: [Note] = []
         var seen = Set<String>()
-        for item in result.actionItems where item.owner != .others {
+        for item in result.actionItems {
             let id = Self.taskID(forNote: note.id, item: item.text)
             guard let parsed = TaskInput.parse(item.text, now: note.createdAt, calendar: calendar),
                   seen.insert(id.uuidString).inserted else { continue }

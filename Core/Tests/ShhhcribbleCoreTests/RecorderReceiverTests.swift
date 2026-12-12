@@ -512,7 +512,7 @@ final class RecorderReceiverTests: XCTestCase {
         XCTAssertEqual(s.tasks.map(\.text), ["Create a task for the presentation"])
     }
 
-    func testItemsForTheOtherSideAndRepeatsAreLeftOut() async {
+    func testEveryItemIsKeptWhateverItsOwnerAndRepeatsAreLeftOut() async {
         let s = store(), box = FakeMailbox()
         let id = UUID()
         box.add(id.uuidString, wav())
@@ -522,7 +522,8 @@ final class RecorderReceiverTests: XCTestCase {
             ActionItem(text: "book the venue", owner: .unassigned),
         ])
         await receiver(s, box, says: [id.uuidString: longTalk], summary: mixed).checkNow()
-        XCTAssertEqual(s.tasks.map(\.text), ["Book the venue"])
+        XCTAssertEqual(Set(s.tasks.map(\.text)), ["Book the venue", "Send the contract"],
+                       "a recording has one speaker, so an item the model gives to others is still a task")
     }
 
     func testNothingIsSummarisedForTinyNotesKeywordsOrWhenTheModelIsAway() async {

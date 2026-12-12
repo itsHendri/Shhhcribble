@@ -66,6 +66,17 @@ public enum SpokenIntent {
     /// very start, so "Meetings are tiring" and "Reminders app" stay notes.
     static func splitKeyword(_ text: String) -> (Keyword, String)? {
         let forms: [(String, Keyword)] = [
+            // Spoken as an instruction to the app (2026-12-12: "Add task to
+            // finish potting plants", "Set reminder to go to airport"). Longer
+            // forms first, so "to" is taken with the keyword.
+            ("set a reminder to", .task), ("set reminder to", .task),
+            ("set a reminder", .task), ("set reminder", .task),
+            ("add a reminder to", .task), ("add reminder to", .task),
+            ("add a task to", .task), ("add task to", .task),
+            ("add a task", .task), ("add task", .task),
+            ("create a task to", .task), ("create task to", .task), ("create tasks to", .task),
+            ("create a task", .task), ("create task", .task),
+            ("new task", .task),
             ("remind me to", .task), ("remind me", .task), ("reminder", .task),
             ("to-do", .task), ("to do", .task), ("todo", .task),
             ("meeting", .meeting),

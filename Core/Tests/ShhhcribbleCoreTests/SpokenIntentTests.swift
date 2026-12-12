@@ -48,7 +48,10 @@ final class SpokenIntentTests: XCTestCase {
     func testEverySpellingOfTheTaskKeywords() {
         for text in ["Reminder, order filament", "reminder order filament", "Remind me to order filament",
                      "To do, order filament", "To-do: order filament", "Todo order filament",
-                     "TO DO. order filament"] {
+                     "TO DO. order filament", "Add task to order filament", "Add a task, order filament",
+                     "Set reminder to order filament", "Set a reminder to order filament",
+                     "Create a task to order filament", "Create tasks to order filament",
+                     "New task: order filament"] {
             XCTAssertEqual(parse(text), .task(text: "Order filament", due: nil, allDay: false), text)
         }
     }

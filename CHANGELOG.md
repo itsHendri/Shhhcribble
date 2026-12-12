@@ -16,6 +16,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   them up from the Mac and the other way round. In the code since 1.16.1, active once a release is signed with a
   provisioning profile.
 
+## [1.16.2] - 2026-12-12
+
+### Fixed
+- **Every to-do in a recording becomes a task.** The summary sometimes gave
+  a to-do to "Them", and those were left out; a recording has one speaker,
+  so they are all yours now.
+- **"Add task", "Set reminder", "Create a task" and "New task"** at the start
+  of a recording or dictation make a task straight away, like "Reminder" and
+  "To do" already did.
+
 ## [1.16.1] - 2026-12-12
 
 ### Added
