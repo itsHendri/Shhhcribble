@@ -68,7 +68,9 @@ final class RecorderReceiverTests: XCTestCase {
     /// A receiver whose "speech model" returns a scripted line per recording.
     private func receiver(_ store: TranscriptStore, _ mailbox: FakeMailbox, says: [String: String],
                           keepAudio: Bool = true, transcribeFails: Bool = false,
-                          seconds: Double = 2.5) -> RecorderReceiver {
+                          seconds: Double = 2.5,
+                          summary: TranscriptSummarizer.Result? = nil,
+                          summarized: ((String) -> Void)? = nil) -> RecorderReceiver {
         RecorderReceiver(
             store: store, mailbox: mailbox, audioFolder: folder, keepAudio: { keepAudio },
             transcribe: { url in
@@ -77,6 +79,8 @@ final class RecorderReceiverTests: XCTestCase {
                 return (says[id] ?? "", seconds)
             },
             clean: { text, _ in text },
+            // Never the real model in a test: scripted, or nothing.
+            summarize: { text in summarized?(text); return summary },
             now: { [now] in now }, calendar: lisbon)
     }
 
@@ -418,5 +422,135 @@ final class RecorderReceiverTests: XCTestCase {
     func testAnIdCannotEscapeItsPathSegment() {
         XCTAssertEqual(MailboxClient.escaped("../../admin?x=1"), "%2E%2E%2F%2E%2E%2Fadmin%3Fx%3D1")
         XCTAssertEqual(MailboxClient.escaped("0F8B0C5E-6C0A"), "0F8B0C5E-6C0A")
+    }
+
+    // MARK: - Tasks pulled from a note
+
+    private let longTalk = "Okay so a few things for this week. I need to book the venue and the presentation is Friday at three, also send the invoice to Ana."
+
+    private var threeItems: TranscriptSummarizer.Result {
+        TranscriptSummarizer.Result(summary: "Plans for the week.", actionItems: [
+            ActionItem(text: "Book the venue", owner: .me, quote: "I need to book the venue"),
+            ActionItem(text: "Give the presentation Friday at three", owner: .unassigned, quote: "the presentation is Friday at three"),
+            ActionItem(text: "Send the invoice to Ana", owner: .me, quote: "send the invoice to Ana"),
+        ])
+    }
+
+    func testANoteKeepsItsWordsAndItsActionItemsBecomeTasks() async {
+        let s = store(), box = FakeMailbox()
+        let id = UUID()
+        box.add(id.uuidString, wav())
+        await receiver(s, box, says: [id.uuidString: longTalk], summary: threeItems).checkNow()
+
+        let note = s.notes.first { $0.id == id }!
+        XCTAssertFalse(note.isTask)
+        XCTAssertEqual(note.text, longTalk)
+        XCTAssertEqual(note.actionItems.count, 3)
+        XCTAssertEqual(s.tasks.map(\.text).sorted(),
+                       ["Book the venue", "Give the presentation Friday at three", "Send the invoice to Ana"])
+        for task in s.tasks {
+            XCTAssertEqual(task.origin, .actionItem)
+            XCTAssertEqual(task.sourceTranscriptID, id, "linked back, so the note marks it In Tasks")
+            XCTAssertNotNil(s.noteForActionItem(transcriptID: id, item: task.sourceActionItem!))
+        }
+        let friday = s.tasks.first { $0.text.hasPrefix("Give") }!
+        XCTAssertEqual(friday.dueAt, date(2026, 11, 20, 15, 0), "a day and time in the item's words are read")
+        XCTAssertEqual(box.deleted, [id.uuidString])
+    }
+
+    func testTaskIDsAreFixedSoTwoReceiversMakeTheSameRows() async {
+        let id = UUID()
+        let first = store(), second = store()
+        for s in [first, second] {
+            let box = FakeMailbox()
+            box.add(id.uuidString, wav())
+            await receiver(s, box, says: [id.uuidString: longTalk], summary: threeItems).checkNow()
+        }
+        XCTAssertEqual(Set(first.tasks.map(\.id)), Set(second.tasks.map(\.id)))
+        XCTAssertEqual(RecorderReceiver.taskID(forNote: id, item: "Book the venue."),
+                       RecorderReceiver.taskID(forNote: id, item: "book the  venue"), "case, spacing and punctuation aside")
+        XCTAssertNotEqual(RecorderReceiver.taskID(forNote: id, item: "Book the venue"),
+                          RecorderReceiver.taskID(forNote: id, item: "Send the invoice"))
+    }
+
+    func testTheModelsOrderDoesNotChangeWhichRowIsWhichTask() async {
+        let id = UUID()
+        let first = store(), second = store()
+        let reversed = TranscriptSummarizer.Result(summary: "x", actionItems: threeItems.actionItems.reversed())
+        for (s, result) in [(first, threeItems), (second, reversed)] {
+            let box = FakeMailbox()
+            box.add(id.uuidString, wav())
+            await receiver(s, box, says: [id.uuidString: longTalk], summary: result).checkNow()
+        }
+        let a = Dictionary(uniqueKeysWithValues: first.tasks.map { ($0.id, $0.text) })
+        let b = Dictionary(uniqueKeysWithValues: second.tasks.map { ($0.id, $0.text) })
+        XCTAssertEqual(a, b)
+    }
+
+    func testDatesAreReadFromWhenItWasSaidNotWhenItArrived() async {
+        let s = store(), box = FakeMailbox()
+        let id = UUID(), reminder = UUID()
+        // Said on Tuesday 17 November, fetched on Thursday the 19th.
+        box.add(id.uuidString, wav(), recordedAt: date(2026, 11, 17, 10, 0))
+        box.add(reminder.uuidString, wav(), recordedAt: date(2026, 11, 17, 10, 0))
+        let item = TranscriptSummarizer.Result(summary: "x", actionItems: [ActionItem(text: "Send the invoice tomorrow at nine")])
+        await receiver(s, box, says: [id.uuidString: longTalk, reminder.uuidString: "Reminder, call the bank tomorrow at three."],
+                       summary: item).checkNow()
+        XCTAssertEqual(s.tasks.first { $0.text.hasPrefix("Send") }?.dueAt, date(2026, 11, 18, 9, 0))
+        XCTAssertEqual(s.tasks.first { $0.text.hasPrefix("Call") }?.dueAt, date(2026, 11, 18, 15, 0))
+    }
+
+    func testShortNotesKeepTheirSummarySoTheItemsShow() async {
+        let s = store(), box = FakeMailbox()
+        let id = UUID()
+        box.add(id.uuidString, wav())
+        let one = TranscriptSummarizer.Result(summary: "A task.", actionItems: [ActionItem(text: "Create a task for the presentation")])
+        await receiver(s, box, says: [id.uuidString: "Testing a recording. Create a task for the presentation."], summary: one).checkNow()
+
+        let note = s.notes.first { $0.id == id }!
+        XCTAssertEqual(note.summary, "A task.", "the block is where the note shows what became a task")
+        XCTAssertEqual(s.tasks.map(\.text), ["Create a task for the presentation"])
+    }
+
+    func testItemsForTheOtherSideAndRepeatsAreLeftOut() async {
+        let s = store(), box = FakeMailbox()
+        let id = UUID()
+        box.add(id.uuidString, wav())
+        let mixed = TranscriptSummarizer.Result(summary: "x", actionItems: [
+            ActionItem(text: "Book the venue", owner: .me),
+            ActionItem(text: "Send the contract", owner: .others),
+            ActionItem(text: "book the venue", owner: .unassigned),
+        ])
+        await receiver(s, box, says: [id.uuidString: longTalk], summary: mixed).checkNow()
+        XCTAssertEqual(s.tasks.map(\.text), ["Book the venue"])
+    }
+
+    func testNothingIsSummarisedForTinyNotesKeywordsOrWhenTheModelIsAway() async {
+        let s = store(), box = FakeMailbox()
+        let tiny = UUID(), reminder = UUID(), away = UUID()
+        for id in [tiny, reminder] { box.add(id.uuidString, wav()) }
+        var asked: [String] = []
+        await receiver(s, box, says: [tiny.uuidString: "Testing one two.",
+                                      reminder.uuidString: "Reminder, call the bank Friday at three."],
+                       summary: threeItems, summarized: { asked.append($0) }).checkNow()
+        XCTAssertEqual(asked, [], "a tiny note or a keyword recording is not sent to the model")
+        XCTAssertEqual(s.tasks.count, 1, "only the reminder itself")
+
+        let box2 = FakeMailbox()
+        box2.add(away.uuidString, wav())
+        await receiver(s, box2, says: [away.uuidString: longTalk], summary: nil).checkNow()
+        XCTAssertNotNil(s.notes.first { $0.id == away }, "no model: the note still arrives")
+        XCTAssertEqual(s.tasks.count, 1)
+    }
+
+    func testATaskAlreadyThereIsNotMadeTwice() async {
+        let s = store(), box = FakeMailbox()
+        let id = UUID()
+        var early = Note(id: RecorderReceiver.taskID(forNote: id, item: "Book the venue"), text: "Book the venue")
+        early.isTask = true
+        s.addNote(early)
+        box.add(id.uuidString, wav())
+        await receiver(s, box, says: [id.uuidString: longTalk], summary: threeItems).checkNow()
+        XCTAssertEqual(s.tasks.count, 3)
     }
 }
