@@ -311,7 +311,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return false }
             return self.state == .idle && !self.dictationStarting && !self.isCallCapturing && !self.fileTranscriber.isRunning
         })
-        recorderInbox.start()
+        // Never from a test run: the store is in memory there, so a look would
+        // save the live mailbox's recordings nowhere and then delete them.
+        if !hostedByTests { recorderInbox.start() }
 
         let soundwaveViewModel = SoundwaveViewModel()
         soundwavePanel = SoundwavePanel(viewModel: soundwaveViewModel)
